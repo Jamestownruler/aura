@@ -5,7 +5,6 @@ import { enrollmentService } from '@/services/enrollmentService';
 import { storageService } from '@/services/storageService';
 import { LocalStudent, LOCAL_STUDENTS } from '@/config/localStudents';
 import { AttendanceRecord } from '@/types/storage';
-import type { AppSettings } from '@/services/storageService';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
@@ -73,7 +72,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
     return () => {
       cancelled = true;
     };
-  }, [selectedDate]);
+  }, [selectedDate, section]);
 
   const handleExport = async (method: 'bluetooth' | 'otg') => {
     setExporting(method);

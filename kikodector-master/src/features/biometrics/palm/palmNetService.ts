@@ -20,6 +20,7 @@ const INPUT_SIZE = 160;
  * `assets/palmnet-v1_7.tflite` (smallcnn + ArcFace, fixed-ROI eval TAR 99.8% /
  * FAR 0.1% / top-1 99.4%). V1.5 file kept for one-line rollback.
  */
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- require() is required for Metro asset module resolution
 const MODEL_ASSET = require('../../../../assets/palmnet-v1_7.tflite');
 
 /** Set true ONLY after a retrain that included this norm (else train-serve skew). */
@@ -116,7 +117,6 @@ class PalmNetService {
     if (this.isInitialized) return;
 
     try {
-      // eslint-disable-next-line @typescript-eslint/no-require-imports -- require() is required for Metro asset module resolution
       const assetModule = MODEL_ASSET;
       const asset = Asset.fromModule(assetModule);
 

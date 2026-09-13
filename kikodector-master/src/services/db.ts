@@ -234,7 +234,7 @@ async function importLegacyAsyncStorage(db: SQLiteDatabase): Promise<void> {
     try {
       const raw = await AsyncStorage.getItem(LEGACY_ATTENDANCE_KEY);
       if (raw) {
-        const records = JSON.parse(raw) as Array<{
+        const records = JSON.parse(raw) as {
           lrn?: string;
           name?: string;
           gender?: 'M' | 'F';
@@ -244,7 +244,7 @@ async function importLegacyAsyncStorage(db: SQLiteDatabase): Promise<void> {
           method?: string;
           confidence?: number;
           verified?: boolean;
-        }>;
+        }[];
         if (Array.isArray(records)) {
           for (const record of records) {
             const lrn = record.lrn;

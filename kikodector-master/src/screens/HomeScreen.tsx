@@ -1,5 +1,5 @@
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { Check, Download, Fingerprint, Settings, Sparkles, Wrench } from 'lucide-react-native';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -8,9 +8,8 @@ import { Glass } from '../components/ui/Glass';
 import { Hero } from '../components/ui/Hero';
 import { ModePicker } from '../components/ui/ModePicker';
 import { Tactile } from '../components/ui/Tactile';
-import { Chip, MaxContentWidth } from '../constants/theme';
+import { Chip, MaxContentWidth, Shadows } from '../constants/theme';
 import type { AppPalette } from '../constants/theme';
-import { Shadows } from '../constants/theme';
 import { useAppColors, useAppLayout } from '../theme/ThemeContext';
 import { students } from '../config/rosterData';
 import { CheckIn, Mode, Student } from '../types/attendance';
@@ -34,7 +33,7 @@ interface HomeScreenProps {
   className?: string;
 }
 
-export function HomeScreen({
+function HomeScreenBase({
   mode,
   late,
   selected,
@@ -436,3 +435,5 @@ const makeStyles = (c: AppPalette, tablet = false) => StyleSheet.create({
     borderColor: Chip.background,
   },
   });
+
+export const HomeScreen = memo(HomeScreenBase);

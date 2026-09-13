@@ -622,12 +622,14 @@ function PinPad({ value, onChange, disabled, onComplete }: {
     <View style={styles.padWrap}>
       <View style={styles.pinRow}>
         {Array.from({ length: PIN_LENGTH }).map((_, index) => (
-          <View key={index} style={[styles.pinDot, index < digits.length && styles.pinDotFilled]} />
+          // Static dots — order never changes, index key is the identity.
+          // eslint-disable-next-line react/no-array-index-key
+          <View key={`pin-dot-${index}`} style={[styles.pinDot, index < digits.length && styles.pinDotFilled]} />
         ))}
       </View>
       <View style={styles.keypad}>
-        {rows.map((row, rowIndex) => (
-          <View key={rowIndex} style={styles.keyRow}>
+        {rows.map((row) => (
+          <View key={row.join('-')} style={styles.keyRow}>
             {row.map((key) => {
               if (key === '') {
                 return <View key="spacer" style={styles.keyCell} />;

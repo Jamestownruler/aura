@@ -48,7 +48,7 @@ export type EclassParseResult =
 // Label → meta key. Scanned on the first rows of INPUT DATA; the value is the
 // first non-empty cell to the right of the label (label and value cells are
 // separate merged regions in the official template).
-const META_LABELS: Array<{ label: string; key: keyof EclassMeta }> = [
+const META_LABELS: { label: string; key: keyof EclassMeta }[] = [
   { label: 'SCHOOL NAME', key: 'schoolName' },
   { label: 'SCHOOL ID', key: 'schoolId' },
   { label: 'SCHOOL YEAR', key: 'schoolYear' },

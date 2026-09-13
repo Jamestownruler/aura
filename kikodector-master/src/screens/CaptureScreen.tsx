@@ -68,6 +68,7 @@ function TrackingOverlayContainer({ live, children }: { live: LiveTracking; chil
       style={StyleSheet.absoluteFill}
       pointerEvents="none"
       onLayout={(e) => {
+        // eslint-disable-next-line react-hooks/immutability -- documented Reanimated pattern: mutate shared values from event handlers
         live.containerW.value = Math.max(e.nativeEvent.layout.width, 1);
         live.containerH.value = Math.max(e.nativeEvent.layout.height, 1);
       }}
@@ -114,6 +115,8 @@ export function CaptureScreen({
   // the old always-visible button (rollback).
   const [showManualCapture, setShowManualCapture] = useState(false);
   useEffect(() => {
+    // Kiosk dead-man switch: reset the manual button whenever busy flips.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (isCapturing || isProcessing) {
       setShowManualCapture(false);
       return;
@@ -135,6 +138,7 @@ export function CaptureScreen({
   // Request camera permission once on mount.
   useEffect(() => {
     if (!hasPermission) {
+      // Kiosk behavior: prompt on entry, before any student reaches the camera.
       requestPermission();
     }
   }, [hasPermission, requestPermission]);
@@ -659,7 +663,9 @@ export function CaptureScreen({
     }
   };
 
-  handleCaptureRef.current = handleCapture;
+  useEffect(() => {
+    handleCaptureRef.current = handleCapture;
+  });
 
   if (Platform.OS !== 'web' && isInitializing) {
     return (

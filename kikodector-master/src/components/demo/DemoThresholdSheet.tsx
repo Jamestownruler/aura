@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Modal,
   PanResponder,
@@ -198,9 +198,12 @@ function CosineSlider({
   const originXRef = useRef(0);
   const widthRef = useRef(1);
   const onChangeRef = useRef(onChange);
-  onChangeRef.current = onChange;
   const rangeRef = useRef({ min, max });
-  rangeRef.current = { min, max };
+  // Latest-prop sync after render — never during it (react-hooks/refs).
+  useEffect(() => {
+    onChangeRef.current = onChange;
+    rangeRef.current = { min, max };
+  });
 
   const measureTrack = () => {
     trackRef.current?.measureInWindow((x, _y, width) => {

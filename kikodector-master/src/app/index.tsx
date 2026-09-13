@@ -1,5 +1,5 @@
 import { BIOMETRIC_THRESHOLDS } from '@/config/biometricThresholds';
-import { buildRoster, students } from '@/config/rosterData';
+import { buildRoster } from '@/config/rosterData';
 import type { RidgeFusionMode } from '@/features/biometrics/palm/palmMatcher';
 import {
   DemoThresholdSheet,
@@ -25,7 +25,7 @@ import { Biometric, CheckIn, Mode, RecognitionResult, Screen, Student } from '@/
 import { isLate, toLocalDateKey } from '@/utils/timeUtils';
 import { haptic } from '@/utils/haptics';
 import { playVoice, speakPersonal, warmUpVoice } from '@/utils/voice';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StatusBar, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -184,10 +184,32 @@ function AppShell() {
 
   const late = isLate(mode, now);
 
+  // Class Select's clock hint only needs hour precision — quantize so the
+  // picker doesn't re-render on every second tick.
+  const year = now.getFullYear();
+  const month = now.getMonth();
+  const day = now.getDate();
+  const hour = now.getHours();
+  const hintClock = useMemo(() => new Date(year, month, day, hour), [year, month, day, hour]);
+
+  // Stable handlers: HomeScreen and ClassSelectScreen are memo'd, so the
+  // 1-second clock tick in `now` must not re-render them.
+  const onBiometric = useCallback(() => {
+    if (selected) setScreen('biometric');
+  }, [selected]);
+  const onExport = useCallback(() => setScreen('export'), []);
+  const onSettings = useCallback(() => setScreen('settings'), []);
+  const onSwitchClass = useCallback(() => {
+    haptic.select();
+    setSelected(null);
+    setScreen('select');
+  }, []);
+  const onDemo = useCallback(() => setDemoOpen(true), []);
+
   // Class Select → Home: commit the class, scope roster/attendance, link the
   // deadline mode from the class record, remember the choice for next
   // launch's pre-highlight.
-  const commitSection = (next: SectionId) => {
+  const commitSection = useCallback((next: SectionId) => {
     setSection(next);
     setLastSection(next);
     setSelected(null);
@@ -204,7 +226,7 @@ function AppShell() {
       .loadSettings()
       .then((saved) => storageService.saveSettings({ ...saved, lastSection: next }))
       .catch((error) => console.error('Failed to remember class:', error));
-  };
+  }, []);
 
   const logAttendance = async (imageUri: string, recognitionResult?: RecognitionResult) => {
     if (!selected) {
@@ -305,7 +327,7 @@ function AppShell() {
       {screen === "select" && (
         <ClassSelectScreen
           initialSelection={lastSection}
-          now={now}
+          now={hintClock}
           onContinue={commitSection}
         />
       )}
@@ -318,16 +340,12 @@ function AppShell() {
           roster={roster}
           onMode={setMode}
           onSelect={setSelected}
-          onBiometric={() => selected && setScreen("biometric")}
-          onExport={() => setScreen("export")}
-          onSettings={() => setScreen("settings")}
-          onSwitchClass={() => {
-            haptic.select();
-            setSelected(null);
-            setScreen("select");
-          }}
+          onBiometric={onBiometric}
+          onExport={onExport}
+          onSettings={onSettings}
+          onSwitchClass={onSwitchClass}
           className={classRecord?.name}
-          onDemo={() => setDemoOpen(true)}
+          onDemo={onDemo}
           demoDirty={demoThresholdsDirty(faceMatch, palmMatch)}
         />
       )}

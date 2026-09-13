@@ -1,4 +1,4 @@
-﻿import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AlarmClock, CalendarDays, Check, FileSpreadsheet, KeyRound, Moon, Smartphone, Sun, Tablet, Trash2, UserMinus } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,8 +13,6 @@ import { enrollmentService } from '@/services/enrollmentService';
 import { storageService, AppSettings } from '@/services/storageService';
 import { haptic } from '@/utils/haptics';
 import { useThemeMode, useAppLayout, useAppColors } from '@/theme/ThemeContext';
-
-const PIN_LENGTH = 4;
 
 type Stage = 'gate' | 'menu' | 'change-pin' | 'delete' | 'date';
 

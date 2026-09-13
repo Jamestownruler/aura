@@ -33,7 +33,7 @@ export interface BuiltBundle {
   generatedAt: string;
   /** Exactly the rows the bundle carries — the only rows a successful push may mark synced. */
   rowKeys: {
-    attendance: Array<{ lrn: string; school_date: string }>;
+    attendance: { lrn: string; school_date: string }[];
     students: string[];
   };
 }
@@ -167,13 +167,13 @@ export async function applyBundle(raw: unknown): Promise<ApplyResult> {
   };
 
   await db.withExclusiveTransactionAsync(async (txn) => {
-    for (const cls of bundle.classes as Array<{
+    for (const cls of bundle.classes as {
       id?: unknown;
       name?: unknown;
       period?: unknown;
       mode?: unknown;
       created_at?: unknown;
-    }>) {
+    }[]) {
       if (typeof cls?.id !== 'string' || !cls.id || typeof cls.name !== 'string' || !cls.name) {
         continue;
       }

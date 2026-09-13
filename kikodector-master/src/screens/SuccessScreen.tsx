@@ -38,12 +38,15 @@ export function SuccessScreen({ student, biometric, late, matchScore, matchBar, 
       duration: AUTO_RETURN_SECONDS * 1000,
       useNativeDriver: false,
     }).start();
-  }, []);
+  }, [barProgress]);
   // Hold the callback in a ref: index re-renders every second (clock) and
   // recreates this prop — listing it in the effect deps would reset the
   // timer each tick and the auto-return would never fire.
   const onDoneRef = useRef(onDone);
-  onDoneRef.current = onDone;
+  // Latest-ref sync after render — never during it (react-hooks/refs).
+  useEffect(() => {
+    onDoneRef.current = onDone;
+  });
 
   useEffect(() => {
     if (secondsLeft <= 0) {

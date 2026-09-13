@@ -1,10 +1,11 @@
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { Check, UserPlus } from 'lucide-react-native';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Brand } from '../components/ui/Brand';
 import { PinGateScreen } from '../components/ui/PinGate';
+import { EnrollmentSessionScreen } from './EnrollmentSessionScreen';
 import { Tactile } from '../components/ui/Tactile';
 import { NewClassFlow } from './NewClassFlow';
 import { classIcon, periodLabel, suggestedPeriod } from '../config/sections';
@@ -29,7 +30,7 @@ interface ClassSelectScreenProps {
  * side. Check-in path: pick a class → Continue. Setup path: PIN → import a
  * DepEd E-Class Record → name/batch review → guided enrollment session.
  */
-export function ClassSelectScreen({
+function ClassSelectScreenBase({
   initialSelection,
   now,
   onContinue,
@@ -85,7 +86,7 @@ export function ClassSelectScreen({
   if (enrollStage === 'session' && setupSection) {
     return (
       <SafeAreaView style={styles.plainScreen} edges={['top', 'left', 'right']}>
-        <EnrollmentSessionSlot
+        <EnrollmentSessionScreen
           section={setupSection}
           onLock={() => setEnrollStage('gate')}
           onExit={() => setEnrollStage('picker')}
@@ -111,7 +112,7 @@ export function ClassSelectScreen({
           Choose your class.
         </Animated.Text>
         <Animated.Text entering={FadeIn.delay(120)} style={styles.subhead}>
-          Select the session you're checking in for.
+          Select the session you&apos;re checking in for.
         </Animated.Text>
 
         <View style={styles.cardStack} accessibilityLabel="Class selection">
@@ -214,6 +215,8 @@ function ClassCard({
       >
         <View style={styles.cardRow}>
           <View style={[styles.iconTile, selected && styles.iconTileSelected]}>
+            {/* lucide component lookup — stable module identity, not a render-time component */}
+            {/* eslint-disable-next-line react-hooks/static-components */}
             <Icon
               size={20}
               color={selected ? colors.primary : colors.textSecondary}
@@ -237,11 +240,6 @@ function ClassCard({
   );
 }
 
-/** Late-bound import keeps the session screen out of the picker's module. */
-import { EnrollmentSessionScreen } from './EnrollmentSessionScreen';
-function EnrollmentSessionSlot(props: { section: SectionId; onLock: () => void; onExit: () => void }) {
-  return <EnrollmentSessionScreen {...props} />;
-}
 
 const makeStyles = (c: AppPalette) =>
   StyleSheet.create({
@@ -427,3 +425,5 @@ const makeStyles = (c: AppPalette) =>
       fontWeight: '700',
     },
   });
+
+export const ClassSelectScreen = memo(ClassSelectScreenBase);

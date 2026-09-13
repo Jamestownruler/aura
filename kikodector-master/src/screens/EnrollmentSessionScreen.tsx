@@ -1,8 +1,10 @@
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, CircleDot, FileSpreadsheet, Hand, Lock, ScanFace, Search } from 'lucide-react-native';
-import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { CircleDot, FileSpreadsheet, Hand, Lock, ScanFace, Search } from 'lucide-react-native';
+import { Alert, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../components/ui/Avatar';
 import { BackButton } from '../components/ui/BackButton';
@@ -11,7 +13,16 @@ import { Tactile } from '../components/ui/Tactile';
 import type { SectionId } from '../config/sections';
 import { dbService, type EnrollmentStateRow } from '../services/db';
 import { enrollmentService } from '../services/enrollmentService';
+import { BIOMETRIC_THRESHOLDS } from '../config/biometricThresholds';
+import { findBestFaceMatch } from '../features/biometrics/face/faceMatcher';
+import { findBestPalmMatch } from '../features/biometrics/palm/palmMatcher';
+import { getFaceNetService } from '../features/biometrics/face/faceNetService';
 import { normalizeName, parseEclassRecord } from '../services/rosterImport';
+import { detectFacesInImage } from '../utils/faceDetectionBridge';
+import { evaluateFaceGoldilocks } from '../utils/faceGoldilocks';
+import { toFileUri } from '../utils/fileUri';
+import { analyzePalmImage } from '../utils/palmRecognitionBridge';
+import { playVoice } from '../utils/voice';
 import type { EclassMeta, ParsedStudent } from '../services/rosterImport';
 import { getInitials, getAvatarPalette } from '../utils/avatarUtils';
 import { BorderRadius, Shadows, Type } from '../constants/theme';
@@ -124,6 +135,8 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
   }, [section]);
 
   useEffect(() => {
+    // load() is async — state lands in the promise chain, never synchronously.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     load();
   }, [load]);
 
@@ -546,19 +559,6 @@ function ImportPreviewOverlay({
 }
 
 // ---------------------------------------------------------------- capture
-
-import { Platform } from 'react-native';
-import * as FileSystem from 'expo-file-system/legacy';
-import { Camera, useCameraDevice, useCameraPermission, usePhotoOutput } from 'react-native-vision-camera';
-import { BIOMETRIC_THRESHOLDS } from '../config/biometricThresholds';
-import { findBestFaceMatch } from '../features/biometrics/face/faceMatcher';
-import { findBestPalmMatch } from '../features/biometrics/palm/palmMatcher';
-import { getFaceNetService } from '../features/biometrics/face/faceNetService';
-import { detectFacesInImage } from '../utils/faceDetectionBridge';
-import { evaluateFaceGoldilocks } from '../utils/faceGoldilocks';
-import { toFileUri } from '../utils/fileUri';
-import { analyzePalmImage } from '../utils/palmRecognitionBridge';
-import { playVoice } from '../utils/voice';
 
 type CaptureStage = 'face' | 'palm' | 'done';
 

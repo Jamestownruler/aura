@@ -9,10 +9,9 @@ import { Glass } from '../components/ui/Glass';
 import { Tactile } from '../components/ui/Tactile';
 import { dbService } from '../services/db';
 import { enrollmentService } from '../services/enrollmentService';
-import { parseEclassRecord } from '../services/rosterImport';
+import { normalizeName, parseEclassRecord } from '../services/rosterImport';
 import type { EclassMeta, ParsedStudent } from '../services/rosterImport';
 import type { BatchPeriod, ClassRecord, SectionId } from '../config/sections';
-import { normalizeName } from '../services/rosterImport';
 import { BorderRadius, Type } from '../constants/theme';
 import type { AppPalette } from '../constants/theme';
 import { useAppColors } from '../theme/ThemeContext';
@@ -135,13 +134,12 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
   const [existingClass, setExistingClass] = useState<ClassRecord | undefined>(undefined);
   useEffect(() => {
     let cancelled = false;
-    if (!name.trim()) {
-      setExistingClass(undefined);
-      return;
-    }
     dbService.findClassByName(name).then((record) => {
-      if (!cancelled) setExistingClass(record);
-    }).catch(() => setExistingClass(undefined));
+      // An empty/unknown name resolves to "no match" — a new class.
+      if (!cancelled) setExistingClass(name.trim() ? record : undefined);
+    }).catch(() => {
+      if (!cancelled) setExistingClass(undefined);
+    });
     return () => {
       cancelled = true;
     };

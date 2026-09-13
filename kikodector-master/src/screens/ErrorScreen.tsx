@@ -37,11 +37,14 @@ export function ErrorScreen({ biometric, onRetry, onAutoReturn, matchScore, matc
       duration: AUTO_RETURN_SECONDS * 1000,
       useNativeDriver: false,
     }).start();
-  }, []);
+  }, [barProgress]);
   // Ref for the same reason as SuccessScreen: index's 1s clock re-creates
   // this prop every tick; effect deps on it would stall the countdown.
   const onAutoReturnRef = useRef(onAutoReturn);
-  onAutoReturnRef.current = onAutoReturn;
+  // Latest-ref sync after render — never during it (react-hooks/refs).
+  useEffect(() => {
+    onAutoReturnRef.current = onAutoReturn;
+  });
 
   useEffect(() => {
     if (secondsLeft <= 0) {
