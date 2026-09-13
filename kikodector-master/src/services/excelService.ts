@@ -13,14 +13,15 @@ export const excelService = {
   generateSF2Attendance(
     records: AttendanceRecord[],
     date: string,
-    students: LocalStudent[]
+    students: LocalStudent[],
+    sectionName?: string
   ): XLSX.WorkBook {
     const workbook = XLSX.utils.book_new();
 
     // Header rows (SF2 format)
     const headerData = [
       ['SCHOOL ATTENDANCE REPORT (SF2)'],
-      ['Section: 10-Betelgeuse'],
+      [`Section: ${sectionName ?? 'Class'}`],
       ['Date:', date],
       [], // Empty row
       ['LRN', 'Student Name', 'Gender', 'Date', 'Time In', 'Status', 'Method', 'Confidence', 'Verified']

@@ -55,7 +55,7 @@ function AppShell() {
   // Remembered class (pre-highlight only — the picker is never skipped).
   useEffect(() => {
     const saved = loadSettings();
-    if (saved.lastSection === 'am' || saved.lastSection === 'pm') setLastSection(saved.lastSection);
+    if (saved.lastSection) setLastSection(saved.lastSection);
   }, []);
 
   // Clock tick (drives Hero/ProgressClock/late status).

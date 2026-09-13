@@ -18,10 +18,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { encryptPayload, decryptPayload, isVaultEnvelope } from '../utils/templateVault';
 import { toLocalDateKey } from '../utils/timeUtils';
 import { GUMAMELA_ROSTER } from '../config/gumamelaRoster';
+import { LOCAL_STUDENTS } from '../config/localStudents';
 import type { ClassRecord, SectionId } from '../config/sections';
 
 const DB_NAME = 'aura.db';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 // Legacy AsyncStorage keys — kept in sync with the pre-SQLite services.
 const LEGACY_ENROLLMENTS_KEY = '@aura_local_enrollments';
@@ -137,6 +138,48 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
     // v4: sync outbox marks (docs/sync-outbox.md). synced_at NULL = "has not
     // left this device"; applyBundle re-marks on touch, markPushed clears.
     await db.execAsync('ALTER TABLE students ADD COLUMN synced_at TEXT;');
+  }
+  if (currentVersion <= 4) {
+    // v5: (a) attendance key gains `section` — a learner checking into two
+    // classes in one day must not erase the first class's record (fix-round
+    // 2026-09-13, Gemini audit item 4). (b) The bundled 10-Betelgeuse roster
+    // seeds into `students` so backups/restore include it — it previously
+    // existed only in memory (audit item 5). Rows keep vaults NULL: bundled
+    // asset templates still match via getMatcherCandidates, and the
+    // enrollment-session list unions bundled template presence.
+    await db.execAsync("UPDATE attendance SET section = 'am' WHERE section IS NULL OR section = '';");
+    await db.execAsync(`
+      CREATE TABLE attendance_v5 (
+        lrn TEXT NOT NULL,
+        name TEXT NOT NULL,
+        gender TEXT NOT NULL DEFAULT 'M',
+        school_date TEXT NOT NULL,
+        timestamp TEXT NOT NULL,
+        time TEXT NOT NULL,
+        status TEXT NOT NULL,
+        method TEXT NOT NULL,
+        confidence REAL NOT NULL,
+        verified INTEGER NOT NULL,
+        section TEXT NOT NULL DEFAULT 'am',
+        synced_at TEXT,
+        PRIMARY KEY (lrn, school_date, section)
+      );
+      INSERT INTO attendance_v5
+        (lrn, name, gender, school_date, timestamp, time, status, method, confidence, verified, section, synced_at)
+      SELECT lrn, name, gender, school_date, timestamp, time, status, method, confidence, verified, section, synced_at
+        FROM attendance;
+      DROP TABLE attendance;
+      ALTER TABLE attendance_v5 RENAME TO attendance;
+      CREATE INDEX IF NOT EXISTS idx_attendance_school_date ON attendance(school_date);
+    `);
+    for (const student of LOCAL_STUDENTS) {
+      await db.runAsync(
+        `INSERT INTO students (lrn, name, gender, section, face_vault, palm_vault, created_at, updated_at, synced_at)
+         VALUES (?, ?, ?, 'am', NULL, NULL, ?, ?, NULL)
+         ON CONFLICT(lrn) DO NOTHING`,
+        [student.lrn, student.name, student.gender, nowIso(), nowIso()]
+      );
+    }
   }
 
   await db.execAsync(`PRAGMA user_version = ${DB_VERSION}`);
@@ -591,7 +634,7 @@ export const dbService = {
       `INSERT INTO attendance
          (lrn, name, gender, school_date, timestamp, time, status, method, confidence, verified, section, synced_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
-       ON CONFLICT(lrn, school_date) DO UPDATE SET
+       ON CONFLICT(lrn, school_date, section) DO UPDATE SET
          timestamp = excluded.timestamp,
          time = excluded.time,
          status = excluded.status,

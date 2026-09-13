@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileSpreadsheet, UserPlus } from 'lucide-react';
 import { BackButton, Brand, Glass, Tactile } from '../components/atoms';
 import { PinGateScreen } from '../components/PinGate';
@@ -24,6 +24,12 @@ export function ClassSelectScreen({
   onContinue: (section: SectionId) => void;
 }) {
   const [selected, setSelected] = useState<SectionId | null>(initialSelection ?? null);
+  // lastSection loads from storage after mount — adopt it once it arrives.
+  useEffect(() => {
+    if (initialSelection && selected === null) {
+      setSelected(initialSelection);
+    }
+  }, [initialSelection, selected]);
   const [enrollStage, setEnrollStage] = useState<'picker' | 'gate' | 'flow' | 'session'>('picker');
   const [setupSection, setSetupSection] = useState<SectionId | null>(null);
   const classes = useMemo(() => allClasses(), [enrollStage]);
@@ -87,7 +93,7 @@ export function ClassSelectScreen({
               />
             ))}
 
-            <div className="card-cell fade-down" style={{ animationDelay: `${140 + classes.length * 60}ms` }}>
+            <div className="card-cell card-cell-door fade-down" style={{ animationDelay: `${140 + classes.length * 60}ms` }}>
               <Tactile
                 className="enroll-new-card"
                 onClick={() => { haptic.select(); setEnrollStage('gate'); }}

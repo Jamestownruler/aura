@@ -7,11 +7,11 @@ import type { AttendanceRow } from '../data/db';
  */
 
 export const excelService = {
-  generateSF2Attendance(records: AttendanceRow[], date: string, students: Array<{ lrn: string; name: string; gender: 'M' | 'F' }>): XLSX.WorkBook {
+  generateSF2Attendance(records: AttendanceRow[], date: string, students: Array<{ lrn: string; name: string; gender: 'M' | 'F' }>, sectionName?: string): XLSX.WorkBook {
     const workbook = XLSX.utils.book_new();
     const headerData = [
       ['SCHOOL ATTENDANCE REPORT (SF2)'],
-      ['Section: 10-Betelgeuse'],
+      [`Section: ${sectionName ?? 'Class'}`],
       ['Date:', date],
       [],
       ['LRN', 'Student Name', 'Gender', 'Date', 'Time In', 'Status', 'Method', 'Confidence', 'Verified'],

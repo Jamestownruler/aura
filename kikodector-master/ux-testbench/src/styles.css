@@ -362,6 +362,8 @@ input::placeholder { color: var(--text-secondary); }
    card. Narrow windows wrap naturally instead of squishing. */
 .card-stack { margin-top: 36px; display: flex; flex-wrap: wrap; gap: 14px; }
 .card-cell { flex: 1 1 250px; min-width: 0; display: flex; }
+/* The action door caps so a wrapped row reads as a side door, not a slab. */
+.card-cell-door { flex-grow: 0; max-width: 320px; }
 .card-cell > .tactile, .card-cell > div { flex: 1; }
 .class-card { border-radius: 24px; padding: 20px; overflow: hidden; text-align: left; height: 100%; position: relative; }
 /* Same anatomy as Enroll new Class: icon tile left, text beside it. */

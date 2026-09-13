@@ -79,4 +79,13 @@ const blankMeta = parseEclassRecord(fs.readFileSync(SAMPLE).toString('base64'));
 check('blank: gradeSection not "TEACHER:"', blankMeta.ok && blankMeta.meta.gradeSection === undefined, blankMeta.ok ? blankMeta.meta : null);
 check('blank: teacher/region/division empty', blankMeta.ok && !blankMeta.meta.teacher && !blankMeta.meta.region && !blankMeta.meta.division, blankMeta.ok ? blankMeta.meta : null);
 check('blank: subject still read', blankMeta.ok && blankMeta.meta.subject === 'MATHEMATICS');
+
+// ---- 6. Section-scoped placeholder ids (Gemini audit item 3)
+const r1 = generatePlaceholderLrn('REYES, JUAN M.', 'M', 0, 'c_classA');
+const r2 = generatePlaceholderLrn('REYES, JUAN M.', 'M', 0, 'c_classB');
+check('section-scoped: different classes -> different ids', r1 !== r2, [r1, r2]);
+check('section-scoped: same class -> same id', generatePlaceholderLrn('REYES, JUAN M.', 'M', 0, 'c_classA') === r1);
+const provisional = filled.ok ? filled.students[0].lrn : '';
+check('section-scoped: no section = provisional (stable)', generatePlaceholderLrn('REYES, JUAN M.', 'M', 0) === provisional);
 process.exit(failures ? 1 : 0);
+

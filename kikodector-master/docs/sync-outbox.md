@@ -1,6 +1,8 @@
 # Sync Outbox — durable backup, no cloud
 
-Status: **implemented** (2026-09-13). `syncMerge.ts` (pure decisions, 13/13
+Status: **implemented** (2026-09-13; hardened after the Gemini audit —
+bundles normalize on `created_at`, stale class rows are skipped, attendance
+key is `(lrn, school_date, section)` per migration v5). `syncMerge.ts` (pure decisions, 13/13
 Node tests), `syncService.ts` (buildBundle/applyBundle/markPushed), migration
 v4 (`students.synced_at`), Backup card in ExportScreen (Push via save-to-
 folder, Pull via picker).

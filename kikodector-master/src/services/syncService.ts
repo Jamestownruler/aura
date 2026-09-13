@@ -112,7 +112,13 @@ export async function buildBundle(): Promise<BuiltBundle> {
     },
     attendance: attendanceRows.map((r) => ({ ...r, verified: Boolean(r.verified) })),
     students: studentRows,
-    classes,
+    classes: classes.map((c) => ({
+      id: c.id,
+      name: c.name,
+      period: c.period,
+      mode: c.mode,
+      created_at: c.createdAt,
+    })),
   };
 
   return {
@@ -173,21 +179,37 @@ export async function applyBundle(raw: unknown): Promise<ApplyResult> {
       period?: unknown;
       mode?: unknown;
       created_at?: unknown;
+      createdAt?: unknown;
     }[]) {
       if (typeof cls?.id !== 'string' || !cls.id || typeof cls.name !== 'string' || !cls.name) {
         continue;
       }
+      // Bundles normalize on created_at (snake); createdAt (camel) is accepted
+      // from pre-normalization bundles. Stale rows are skipped so an old
+      // bundle can never clobber a newer local rename.
+      const createdAt =
+        typeof cls.created_at === 'string' && cls.created_at
+          ? cls.created_at
+          : typeof cls.createdAt === 'string' && cls.createdAt
+            ? cls.createdAt
+            : new Date().toISOString();
+      const existingCls = await txn.getFirstAsync<{ created_at: string }>(
+        'SELECT created_at FROM classes WHERE id = ?',
+        cls.id
+      );
+      if (existingCls && !(createdAt > existingCls.created_at)) {
+        continue; // equal or older — nothing to merge
+      }
       await txn.runAsync(
         `INSERT INTO classes (id, name, period, mode, created_at) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET
-           name = excluded.name, period = excluded.period, mode = excluded.mode
-         WHERE excluded.created_at > classes.created_at`,
+           name = excluded.name, period = excluded.period, mode = excluded.mode`,
         [
           cls.id,
           cls.name,
           cls.period === 'am' ? 'am' : 'pm',
           cls.mode === 'testing' ? 'testing' : 'regular',
-          typeof cls.created_at === 'string' ? cls.created_at : new Date().toISOString(),
+          createdAt,
         ]
       );
       result.classesApplied++;
@@ -201,10 +223,12 @@ export async function applyBundle(raw: unknown): Promise<ApplyResult> {
         result.attendanceSkipped++;
         continue;
       }
+      const section = typeof a.section === 'string' && a.section ? a.section : 'am';
       const existing = await txn.getFirstAsync<{ timestamp: string }>(
-        'SELECT timestamp FROM attendance WHERE lrn = ? AND school_date = ?',
+        'SELECT timestamp FROM attendance WHERE lrn = ? AND school_date = ? AND section = ?',
         lrn,
-        schoolDate
+        schoolDate,
+        section
       );
       if (mergeAttendanceRow(existing?.timestamp ?? null, timestamp) === 'skip') {
         result.attendanceSkipped++;

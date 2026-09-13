@@ -23,8 +23,9 @@ export function periodLabel(record: ClassRecord): 'AM CLASS' | 'PM CLASS' | 'CLA
 /** Store-backed lookup with icon/label derived from the batch period. */
 export function getSection(id: SectionId): ClassRecord {
   const found = getClass(id);
-  if (!found) throw new Error(`Unknown class: ${id}`);
-  return found;
+  // Stale ids can survive a data reset — degrade to a placeholder card
+  // instead of crashing the shell.
+  return found ?? { id, name: 'Class', period: 'pm', mode: 'testing', createdAt: '' };
 }
 
 export function allClasses(): ClassRecord[] {

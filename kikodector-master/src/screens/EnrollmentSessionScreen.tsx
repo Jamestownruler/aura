@@ -1,6 +1,6 @@
 import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CircleDot, FileSpreadsheet, Hand, Lock, ScanFace, Search } from 'lucide-react-native';
+import { CircleDot, FileSpreadsheet, Hand, Lock, ScanFace, Search, UserPlus } from 'lucide-react-native';
 import { Alert, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -17,7 +17,7 @@ import { BIOMETRIC_THRESHOLDS } from '../config/biometricThresholds';
 import { findBestFaceMatch } from '../features/biometrics/face/faceMatcher';
 import { findBestPalmMatch } from '../features/biometrics/palm/palmMatcher';
 import { getFaceNetService } from '../features/biometrics/face/faceNetService';
-import { normalizeName, parseEclassRecord } from '../services/rosterImport';
+import { generatePlaceholderLrn, normalizeName, parseEclassRecord } from '../services/rosterImport';
 import { detectFacesInImage } from '../utils/faceDetectionBridge';
 import { evaluateFaceGoldilocks } from '../utils/faceGoldilocks';
 import { toFileUri } from '../utils/fileUri';
@@ -84,6 +84,42 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
   // E-Class Record import: parsed preview awaiting commit, plus busy flags.
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [importBusy, setImportBusy] = useState(false);
+  // Manual stragglers: a learner the ECR never listed.
+  const [addOpen, setAddOpen] = useState(false);
+  const [addName, setAddName] = useState('');
+  const [addGender, setAddGender] = useState<'M' | 'F'>('M');
+  const [addLrn, setAddLrn] = useState('');
+
+  const commitAdd = async () => {
+    const trimmed = addName.trim();
+    if (!trimmed) {
+      Alert.alert('Name required', "Enter the learner's name first.");
+      return;
+    }
+    const provided = addLrn.trim();
+    if (provided && !/^\d{12}$/.test(provided)) {
+      Alert.alert('LRN looks wrong', 'LRNs are 12 digits — leave the field empty to auto-generate one.');
+      return;
+    }
+    const key = normalizeName(trimmed);
+    const lrn = provided || generatePlaceholderLrn(key, addGender, 0, section);
+    const existingLearners = await dbService.getSectionEnrollmentStates(section);
+    if (existingLearners.some((s) => s.lrn === lrn)) {
+      Alert.alert('Already enrolled', `${trimmed} is already in this class.`);
+      return;
+    }
+    await enrollmentService.saveEnrollment(lrn, {
+      name: trimmed,
+      gender: addGender,
+      section,
+    });
+    haptic.success();
+    setAddOpen(false);
+    setAddName('');
+    setAddLrn('');
+    setAddGender('M');
+    load();
+  };
 
   const load = useCallback(async () => {
     try {
@@ -185,10 +221,12 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
         Alert.alert('Import failed', parsed.error);
         return;
       }
-      // Device-wide enrolled identities: the commit adopts a matched learner's
-      // real LRN (bundled roster included) instead of minting a placeholder.
+      // Enrolled identities of THIS class: the commit adopts a matched
+      // learner's real LRN instead of minting a placeholder. Adoption is
+      // class-scoped — a same-named learner from another class is a
+      // different person and gets their own section-scoped id.
       const existing = new Map<string, { lrn: string; section: SectionId | undefined }>();
-      for (const candidate of await enrollmentService.getMatcherCandidates()) {
+      for (const candidate of await enrollmentService.getMatcherCandidates(section)) {
         const key = normalizeName(candidate.name);
         if (key && !existing.has(key)) {
           existing.set(key, { lrn: candidate.lrn, section: candidate.section });
@@ -222,7 +260,12 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
         // Adopt the matched identity for the first occurrence of a name only —
         // two same-named learners must never merge into one record.
         const existing = occurrence === 0 ? importPreview.existing.get(key) : undefined;
-        const lrn = existing && !usedLrns.has(existing.lrn) ? existing.lrn : student.lrn;
+        // Placeholder ids are recomputed with the class id (parser ids carry
+        // no section) so cross-class same-name learners never collide.
+        const lrn =
+          existing && !usedLrns.has(existing.lrn)
+            ? existing.lrn
+            : generatePlaceholderLrn(key, student.gender, occurrence, section);
         usedLrns.add(lrn);
         await enrollmentService.saveEnrollment(lrn, {
           name: student.name,
@@ -289,6 +332,21 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
           <View style={styles.importCopy}>
             <Text style={styles.importTitle}>{importBusy ? 'Reading file…' : 'Import roster'}</Text>
             <Text style={styles.importSubtitle}>From a DepEd E-Class Record (.xlsx)</Text>
+          </View>
+        </Tactile>
+
+        <Tactile
+          onPress={() => { haptic.select(); setAddOpen(true); }}
+          style={styles.importCard}
+          accessibilityLabel="Add a learner manually"
+          accessibilityRole="button"
+        >
+          <View style={styles.importIcon}>
+            <UserPlus size={19} color={colors.primary} />
+          </View>
+          <View style={styles.importCopy}>
+            <Text style={styles.importTitle}>Add learner</Text>
+            <Text style={styles.importSubtitle}>Type a name — for stragglers the ECR missed</Text>
           </View>
         </Tactile>
 
@@ -388,6 +446,74 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
           onCommit={commitImport}
           onCancel={() => { if (!importBusy) setImportPreview(null); }}
         />
+      )}
+
+      {addOpen && (
+        <View style={styles.captureOverlay}>
+          <View style={styles.captureCard}>
+            <Text style={styles.captureTitle}>Add learner</Text>
+            <Text style={styles.captureStageLabel}>MANUAL ENTRY</Text>
+
+            <Text style={styles.fieldLabel}>Full name</Text>
+            <TextInput
+              style={styles.fieldInput}
+              value={addName}
+              onChangeText={setAddName}
+              placeholder="Surname, First Name M."
+              placeholderTextColor={colors.textSecondary}
+              autoFocus
+            />
+
+            <Text style={styles.fieldLabel}>LRN (optional)</Text>
+            <TextInput
+              style={styles.fieldInput}
+              value={addLrn}
+              onChangeText={setAddLrn}
+              placeholder="12 digits — leave empty to auto-generate"
+              placeholderTextColor={colors.textSecondary}
+              keyboardType="number-pad"
+              maxLength={12}
+            />
+
+            <Text style={styles.fieldLabel}>Gender</Text>
+            <View style={styles.genderRow}>
+              <Tactile
+                onPress={() => { haptic.select(); setAddGender('M'); }}
+                style={[styles.genderOption, addGender === 'M' && styles.genderOptionOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: addGender === 'M' }}
+              >
+                <Text style={[styles.genderOptionText, addGender === 'M' && styles.genderOptionTextOn]}>Male</Text>
+              </Tactile>
+              <Tactile
+                onPress={() => { haptic.select(); setAddGender('F'); }}
+                style={[styles.genderOption, addGender === 'F' && styles.genderOptionOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: addGender === 'F' }}
+              >
+                <Text style={[styles.genderOptionText, addGender === 'F' && styles.genderOptionTextOn]}>Female</Text>
+              </Tactile>
+            </View>
+
+            <Tactile
+              onPress={commitAdd}
+              disabled={!addName.trim()}
+              style={[styles.captureButton, !addName.trim() && styles.captureButtonOff]}
+              accessibilityRole="button"
+              accessibilityLabel="Add learner to this class"
+            >
+              <Text style={styles.captureButtonText}>Add to class</Text>
+            </Tactile>
+            <Tactile
+              onPress={() => { setAddOpen(false); setAddName(''); setAddLrn(''); }}
+              style={styles.captureSecondary}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel adding learner"
+            >
+              <Text style={styles.captureSecondaryText}>Cancel</Text>
+            </Tactile>
+          </View>
+        </View>
       )}
 
       {captureFor !== null && (() => {
@@ -1145,5 +1271,46 @@ const makeStyles = (c: AppPalette) =>
     },
     previewChipTextOn: {
       color: c.success,
+    },
+    fieldLabel: {
+      ...Type.caption,
+      color: c.textSecondary,
+      marginTop: 12,
+      marginBottom: 6,
+    },
+    fieldInput: {
+      minHeight: 48,
+      borderRadius: BorderRadius.md,
+      borderWidth: 1,
+      borderColor: c.hairline,
+      backgroundColor: c.surface,
+      paddingHorizontal: 14,
+      color: c.text,
+      fontSize: 15,
+    },
+    genderRow: {
+      flexDirection: 'row',
+      gap: 10,
+    },
+    genderOption: {
+      flex: 1,
+      alignItems: 'center',
+      paddingVertical: 12,
+      borderRadius: BorderRadius.md,
+      borderWidth: 1,
+      borderColor: c.hairline,
+      backgroundColor: c.surface,
+    },
+    genderOptionOn: {
+      backgroundColor: c.primary,
+      borderColor: c.primary,
+    },
+    genderOptionText: {
+      color: c.primary,
+      fontSize: 14,
+      fontWeight: '700',
+    },
+    genderOptionTextOn: {
+      color: c.textOnBrand,
     },
   });

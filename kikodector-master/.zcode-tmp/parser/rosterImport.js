@@ -55,9 +55,12 @@ const FEMALE_MARKER = /^FEMALE\b/i;
 /**
  * Placeholder LRN policy (docs/roster-import.md): the ECR carries no LRN, so
  * generated IDs are 12 digits prefixed with '9' (real 12-digit LRNs are never
- * minted by this app). FNV-1a over normalized name + gender + constant salt —
- * CONSTANT salt so re-imports are stable even when school metadata is filled
- * in later. Changing the derivation would fork identities on re-import.
+ * minted by this app). FNV-1a over normalized name + gender + section +
+ * constant salt — CONSTANT salt so re-imports are stable even when school
+ * metadata is filled in later. `sectionId` scopes the hash so two same-named
+ * learners in different classes can never collide on the attendance
+ * (lrn, school_date, section) key; omit it only for provisional pre-commit
+ * ids. Changing the derivation would fork identities on re-import.
  */
 const LRN_SALT = 'AURA-ECR-V1';
 function fnv1a(input) {
@@ -69,9 +72,9 @@ function fnv1a(input) {
     return hash >>> 0;
 }
 /** Stable 12-digit placeholder for a learner who has no real LRN yet. */
-function generatePlaceholderLrn(normalizedName, gender, occurrence) {
-    const h1 = fnv1a(`${normalizedName}|${gender}|${LRN_SALT}`);
-    const h2 = fnv1a(`${LRN_SALT}|${occurrence}|${normalizedName}|${gender}`);
+function generatePlaceholderLrn(normalizedName, gender, occurrence, sectionId) {
+    const h1 = fnv1a(`${normalizedName}|${gender}|${sectionId ?? ''}|${LRN_SALT}`);
+    const h2 = fnv1a(`${LRN_SALT}|${occurrence}|${normalizedName}|${gender}|${sectionId ?? ''}`);
     const combined = (BigInt(h1) * 4294967296n + BigInt(h2)) % 100000000000n; // 11 digits
     return '9' + combined.toString().padStart(11, '0');
 }

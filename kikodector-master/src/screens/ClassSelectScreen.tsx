@@ -40,6 +40,15 @@ function ClassSelectScreenBase({
   const [selected, setSelected] = useState<SectionId | null>(
     initialSelection ?? null
   );
+  // lastSection loads from SQLite after mount — adopt it once it arrives
+  // (never overrides a pick the teacher already made this session). One-shot
+  // async adoption: the cascading-render concern doesn't apply.
+  useEffect(() => {
+    if (initialSelection && selected === null) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelected(initialSelection);
+    }
+  }, [initialSelection, selected]);
   // Classes are data — reloaded whenever the setup flow closes so a freshly
   // created class appears without a remount.
   const [classes, setClasses] = useState<ClassRecord[]>([]);
@@ -133,7 +142,7 @@ function ClassSelectScreenBase({
 
           {/* The setup door: same anatomy as the class cards, dashed border
               marks it as an action rather than a class. */}
-          <View style={styles.cardCell}>
+          <View style={[styles.cardCell, styles.doorCell]}>
             <Animated.View entering={FadeInDown.delay(140 + classes.length * 60).duration(240)} style={styles.cardCellInner}>
               <Tactile
                 onPress={() => {
@@ -291,6 +300,14 @@ const makeStyles = (c: AppPalette) =>
       flexShrink: 1,
       flexBasis: 250,
       minWidth: 0,
+    },
+    // The action door is not a class card — cap it so a wrapped row reads as
+    // a side door instead of a stretched full-width slab.
+    doorCell: {
+      flexGrow: 0,
+      flexShrink: 1,
+      flexBasis: 250,
+      maxWidth: 320,
     },
     cardCellInner: {
       flex: 1,

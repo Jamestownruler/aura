@@ -32,6 +32,7 @@ export interface StoreStudent {
   hasPalm: boolean;
   createdAt: string;
   updatedAt: string;
+  syncedAt?: string | null;
 }
 
 export interface AttendanceRow {
@@ -46,6 +47,7 @@ export interface AttendanceRow {
   confidence: number;
   verified: boolean;
   section: SectionId;
+  syncedAt?: string | null;
 }
 export interface AppSettings {
   pinHash?: string;
@@ -64,7 +66,7 @@ export interface AppSettings {
   lastSection?: SectionId;
 }
 
-const KEY = 'aura-bench-v1';
+const KEY = 'aura-bench-v2'; // v2: attendance keyed with section
 
 interface StoreShape {
   seededAt?: string;
@@ -173,7 +175,15 @@ export function getStudentsForSection(section: SectionId): StoreStudent[] {
  */
 export function upsertStudent(
   lrn: string,
-  patch: { name?: string; gender?: 'M' | 'F'; section?: SectionId; hasFace?: boolean; hasPalm?: boolean }
+  patch: {
+    name?: string;
+    gender?: 'M' | 'F';
+    section?: SectionId;
+    hasFace?: boolean;
+    hasPalm?: boolean;
+    updatedAt?: string;
+    syncedAt?: string | null;
+  }
 ): void {
   const store = load();
   const existing = store.students[lrn];
@@ -185,7 +195,8 @@ export function upsertStudent(
     hasFace: existing?.hasFace || patch.hasFace || false,
     hasPalm: existing?.hasPalm || patch.hasPalm || false,
     createdAt: existing?.createdAt ?? new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
+    updatedAt: patch.updatedAt ?? new Date().toISOString(),
+    syncedAt: patch.syncedAt !== undefined ? patch.syncedAt : existing?.syncedAt ?? null,
   };
   persist();
 }
@@ -207,11 +218,47 @@ export function deleteAllStudents(): void {
 export function saveAttendanceRecord(record: Omit<AttendanceRow, 'school_date'> & { timestamp: string }): void {
   const store = load();
   const schoolDate = toLocalDateKeySafe(record.timestamp);
-  const key = `${record.lrn}|${schoolDate}`;
+  // Section is part of the key: a learner checking into two classes in one
+  // day must not erase the first class's record.
+  const key = `${record.lrn}|${schoolDate}|${record.section}`;
   const existing = store.attendance[key];
   // Latest timestamp wins — same ON CONFLICT DO UPDATE as db.ts.
   if (existing && existing.timestamp > record.timestamp) return;
-  store.attendance[key] = { ...record, school_date: schoolDate };
+  store.attendance[key] = { ...record, school_date: schoolDate, syncedAt: null };
+  persist();
+}
+
+/** Raw dump including sync marks — the backup bundle builder's input. */
+export function getAllAttendanceRows(): AttendanceRow[] {
+  return Object.values(load().attendance);
+}
+
+export function markAttendanceSynced(
+  lrn: string,
+  schoolDate: string,
+  section: string,
+  syncedAt: string
+): void {
+  const store = load();
+  const row = store.attendance[`${lrn}|${schoolDate}|${section}`];
+  if (row) {
+    row.syncedAt = syncedAt;
+    persist();
+  }
+}
+
+export function markStudentsSynced(lrn: string, syncedAt: string): void {
+  const store = load();
+  const student = store.students[lrn];
+  if (student) {
+    student.syncedAt = syncedAt;
+    persist();
+  }
+}
+
+export function upsertAttendanceRow(row: AttendanceRow): void {
+  const store = load();
+  store.attendance[`${row.lrn}|${row.school_date}|${row.section}`] = row;
   persist();
 }
 

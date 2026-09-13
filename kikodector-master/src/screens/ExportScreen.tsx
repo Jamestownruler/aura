@@ -101,7 +101,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
           Alert.alert('No Records', 'No attendance records found for this date');
           return;
         }
-        workbook = excelService.generateSF2Attendance(dateRecords, selectedDate, exportRoster);
+        workbook = excelService.generateSF2Attendance(dateRecords, selectedDate, exportRoster, sectionName);
         filename = excelService.generateFilename(selectedDate, sectionName);
       }
       const base64Data = excelService.workbookToBase64(workbook);

@@ -116,8 +116,8 @@ export function CaptureScreen({
   const [showManualCapture, setShowManualCapture] = useState(false);
   useEffect(() => {
     // Kiosk dead-man switch: reset the manual button whenever busy flips.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (isCapturing || isProcessing) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setShowManualCapture(false);
       return;
     }

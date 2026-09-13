@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CircleDot, FileSpreadsheet, Hand, Lock, ScanFace, Search } from 'lucide-react';
+import { CircleDot, FileSpreadsheet, Hand, Lock, ScanFace, Search, UserPlus } from 'lucide-react';
 import { Avatar, BackButton, Glass, Tactile } from '../components/atoms';
 import type { Student } from '../components/atoms';
 import { getSection } from '../config/sections';
@@ -8,7 +8,7 @@ import { getAllStudents, getClass, getStudentsForSection, upsertStudent } from '
 import type { SectionId } from '../data/db';
 import { getInitials, getAvatarPalette, haptic, playVoice } from '../data/utils';
 import { loadScanOutcome, produceEnrollmentScan } from '../sim/recognition';
-import { normalizeName, parseEclassRecord } from '../services/rosterImport';
+import { generatePlaceholderLrn, normalizeName, parseEclassRecord } from '../services/rosterImport';
 import type { EclassMeta, ParsedStudent } from '../services/rosterImport';
 import { useTrackingSim, useWebCamera } from '../hooks/useWebCamera';
 
@@ -42,6 +42,37 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null);
   const [importBusy, setImportBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Manual stragglers: a learner the ECR never listed.
+  const [addOpen, setAddOpen] = useState(false);
+  const [addName, setAddName] = useState('');
+  const [addGender, setAddGender] = useState<'M' | 'F'>('M');
+  const [addLrn, setAddLrn] = useState('');
+
+  const commitAdd = () => {
+    const trimmed = addName.trim();
+    if (!trimmed) {
+      alert("Enter the learner's name first.");
+      return;
+    }
+    const provided = addLrn.trim();
+    if (provided && !/^\d{12}$/.test(provided)) {
+      alert('LRNs are 12 digits — leave the field empty to auto-generate one.');
+      return;
+    }
+    const key = normalizeName(trimmed);
+    const lrn = provided || generatePlaceholderLrn(key, addGender, 0, section);
+    if (getStudentsForSection(section).some((s) => s.lrn === lrn)) {
+      alert(`${trimmed} is already in this class.`);
+      return;
+    }
+    upsertStudent(lrn, { name: trimmed, gender: addGender, section });
+    haptic.success();
+    setAddOpen(false);
+    setAddName('');
+    setAddLrn('');
+    setAddGender('M');
+    load();
+  };
   const alert = useAlert();
 
   const load = useCallback(() => {
@@ -105,7 +136,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
         return;
       }
       const existing = new Map<string, { lrn: string; section: SectionId | undefined }>();
-      for (const student of getAllStudents()) {
+      for (const student of getStudentsForSection(section)) {
         const key = normalizeName(student.name);
         if (key && !existing.has(key)) {
           existing.set(key, { lrn: student.lrn, section: student.section });
@@ -137,7 +168,12 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
         const occurrence = adoptedByName.get(key) ?? 0;
         adoptedByName.set(key, occurrence + 1);
         const existing = occurrence === 0 ? importPreview.existing.get(key) : undefined;
-        const lrn = existing && !usedLrns.has(existing.lrn) ? existing.lrn : student.lrn;
+        // Placeholders recomputed with the class id (parser ids carry no
+        // section) so cross-class same-name learners never collide.
+        const lrn =
+          existing && !usedLrns.has(existing.lrn)
+            ? existing.lrn
+            : generatePlaceholderLrn(key, student.gender, occurrence, section);
         usedLrns.add(lrn);
         upsertStudent(lrn, {
           name: student.name,
@@ -197,6 +233,17 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div className="import-title">{importBusy ? 'Reading file…' : 'Import roster'}</div>
             <div className="import-subtitle">From a DepEd E-Class Record (.xlsx)</div>
+          </div>
+        </Tactile>
+
+        <Tactile
+          className="import-card"
+          onClick={() => { haptic.select(); setAddOpen(true); }}
+          ariaLabel="Add a learner manually">
+          <div className="import-icon"><UserPlus size={19} /></div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="import-title">Add learner</div>
+            <div className="import-subtitle">For stragglers the ECR missed</div>
           </div>
         </Tactile>
 
@@ -286,6 +333,67 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
           onCommit={commitImport}
           onCancel={() => { if (!importBusy) setImportPreview(null); }}
         />
+      )}
+
+      {addOpen && (
+        <div className="overlay">
+          <div className="overlay-card">
+            <div className="overlay-title">Add learner</div>
+            <div className="overlay-kicker">MANUAL ENTRY</div>
+
+            <div className="field-label" style={{ marginTop: 12 }}>Full name</div>
+            <input
+              className="text-input"
+              value={addName}
+              onChange={(e) => setAddName(e.target.value)}
+              placeholder="Surname, First Name M."
+              autoFocus
+            />
+
+            <div className="field-label" style={{ marginTop: 12 }}>LRN (optional)</div>
+            <input
+              className="text-input"
+              value={addLrn}
+              onChange={(e) => setAddLrn(e.target.value)}
+              placeholder="12 digits — leave empty to auto-generate"
+              inputMode="numeric"
+              maxLength={12}
+            />
+
+            <div className="field-label" style={{ marginTop: 12 }}>Gender</div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              {[['M', 'Male'], ['F', 'Female']].map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={`format-option ${addGender === value ? 'on' : ''}`}
+                  onClick={() => { haptic.select(); setAddGender(value as 'M' | 'F'); }}
+                  aria-pressed={addGender === value}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              className="capture-stage-btn"
+              disabled={!addName.trim()}
+              onClick={commitAdd}
+              aria-label="Add learner to this class"
+            >
+              Add to class
+            </button>
+            <button
+              type="button"
+              className="capture-secondary"
+              onClick={() => { setAddOpen(false); setAddName(''); setAddLrn(''); }}
+              aria-label="Cancel adding learner"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
       )}
 
       {captureFor !== null && (() => {

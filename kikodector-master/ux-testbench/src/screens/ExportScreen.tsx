@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { Bluetooth, HardDrive } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Bluetooth, Download, HardDrive, Upload } from 'lucide-react';
 import { Glass } from '../components/atoms';
 import { useAlert } from '../components/Alert';
 import { excelService } from '../services/excelService';
+import * as syncService from '../services/syncService';
 import { getAttendanceByDate, getAttendanceByMonth, getStudentsForSection, loadSettings } from '../data/db';
 import type { SectionId } from '../data/db';
 import { toLocalDateKey, playVoice } from '../data/utils';
@@ -18,6 +19,17 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
   const [format, setFormat] = useState<'daily' | 'monthly'>('monthly');
   const monthKey = selectedDate.slice(0, 7);
   const alert = useAlert();
+  // Sync outbox: pending rows waiting to leave the device.
+  const [pending, setPending] = useState<{ attendance: number; students: number } | null>(null);
+  const [syncing, setSyncing] = useState<null | 'push' | 'pull'>(null);
+  const pullInputRef = useRef<HTMLInputElement | null>(null);
+
+  const refreshPending = () => {
+    setPending(syncService.getPendingCounts());
+  };
+  useEffect(() => {
+    refreshPending();
+  }, []);
 
   useEffect(() => {
     setRecords(getAttendanceByDate(selectedDate, section));
@@ -48,7 +60,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
           alert('No Records', 'No attendance records found for this date');
           return;
         }
-        workbook = excelService.generateSF2Attendance(dateRecords, selectedDate, exportRoster);
+        workbook = excelService.generateSF2Attendance(dateRecords, selectedDate, exportRoster, activeSection?.name);
         filename = excelService.generateFilename(selectedDate, activeSection.name);
       }
 
@@ -128,6 +140,83 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
             </div>
           </div>
         </button>
+
+        <Glass className="export-card">
+          <div className="export-summary-title">Backup</div>
+          <div className="export-row-label" style={{ marginBottom: 8 }}>
+            {pending
+              ? `${pending.attendance + pending.students} record${pending.attendance + pending.students === 1 ? '' : 's'} waiting to leave this device`
+              : 'Checking…'}
+          </div>
+          <div className="export-row-label">
+            Push saves a backup file you keep; Pull restores one onto this tablet.
+            Biometrics never leave the device.
+          </div>
+          <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+            <button
+              type="button"
+              className="format-option"
+              style={syncing === 'push' ? { background: 'var(--primary)', borderColor: 'var(--primary)', color: '#fff' } : undefined}
+              disabled={syncing !== null}
+              onClick={() => { setSyncing('push'); try {
+                const bundle = syncService.buildBundle();
+                if (bundle.rowKeys.attendance.length === 0 && bundle.rowKeys.students.length === 0) {
+                  alert('Nothing to back up', 'Every record has already left this device.');
+                } else {
+                  const blob = new Blob([bundle.json], { type: 'application/json' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `AURA_SYNC_${syncService.getDeviceId()}_${selectedDate.replace(/-/g, '')}.json`;
+                  document.body.appendChild(a);
+                  a.click();
+                  a.remove();
+                  setTimeout(() => URL.revokeObjectURL(url), 4000);
+                  // The file is on disk — only now may the outbox clear.
+                  syncService.markPushed(bundle.rowKeys, bundle.generatedAt);
+                  refreshPending();
+                }
+              } finally { setSyncing(null); } }}
+              aria-label="Push backup file"
+            >
+              <Download size={17} /> Push backup
+            </button>
+            <button
+              type="button"
+              className="format-option"
+              disabled={syncing !== null}
+              onClick={() => { pullInputRef.current?.click(); }}
+              aria-label="Pull backup file"
+            >
+              <Upload size={17} /> Pull backup
+            </button>
+            <input
+              ref={pullInputRef}
+              type="file"
+              accept=".json,application/json,application/octet-stream"
+              style={{ display: 'none' }}
+              onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = '';
+                if (!file || syncing) return;
+                setSyncing('pull');
+                try {
+                  const result = syncService.applyBundle(JSON.parse(await file.text()));
+                  alert('Backup merged',
+                    `Check-ins: ${result.attendanceApplied} added, ${result.attendanceSkipped} already newer.
+` +
+                    `Learners: ${result.studentsApplied} added or updated, ${result.studentsSkipped} already newer.`);
+                } catch (error) {
+                  console.error('Sync pull failed:', error);
+                  alert('Merge failed', 'That file could not be read as an AuRA backup.');
+                } finally {
+                  setSyncing(null);
+                  refreshPending();
+                }
+              }}
+            />
+          </div>
+        </Glass>
 
         <button
           type="button"

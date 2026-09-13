@@ -11,6 +11,7 @@ import { dbService } from '../services/db';
 import { enrollmentService } from '../services/enrollmentService';
 import { normalizeName, parseEclassRecord } from '../services/rosterImport';
 import type { EclassMeta, ParsedStudent } from '../services/rosterImport';
+import { generatePlaceholderLrn } from '../services/rosterImport';
 import type { BatchPeriod, ClassRecord, SectionId } from '../config/sections';
 import { BorderRadius, Type } from '../constants/theme';
 import type { AppPalette } from '../constants/theme';
@@ -97,13 +98,16 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
         mode: period === 'am' ? 'regular' : 'testing',
         createdAt: existingClass?.createdAt ?? new Date().toISOString(),
       });
-      // Adopt enrolled identities by name (same policy as the session
-      // importer) so re-importing a seeded class upgrades it in place
-      // instead of minting duplicate placeholder ids.
+      // Adopt enrolled identities by name — scoped to the class being
+      // merged. A same-named learner from a DIFFERENT class is a different
+      // person: they get their own section-scoped placeholder id instead of
+      // stealing the other class's identity (and its biometrics).
       const existing = new Map<string, string>();
-      for (const candidate of await enrollmentService.getMatcherCandidates()) {
-        const key = normalizeName(candidate.name);
-        if (key && !existing.has(key)) existing.set(key, candidate.lrn);
+      if (existingClass) {
+        for (const candidate of await enrollmentService.getMatcherCandidates(id)) {
+          const key = normalizeName(candidate.name);
+          if (key && !existing.has(key)) existing.set(key, candidate.lrn);
+        }
       }
       const adoptedByName = new Map<string, number>();
       const usedLrns = new Set<string>();
@@ -112,7 +116,10 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
         const occurrence = adoptedByName.get(key) ?? 0;
         adoptedByName.set(key, occurrence + 1);
         const match = occurrence === 0 ? existing.get(key) : undefined;
-        const lrn = match && !usedLrns.has(match) ? match : student.lrn;
+        // Provisional ids from the parser carry no section — recompute with
+        // the class id so same-named learners in different classes can never
+        // collide on the attendance (lrn, school_date, section) key.
+        const lrn = match && !usedLrns.has(match) ? match : generatePlaceholderLrn(key, student.gender, occurrence, id);
         usedLrns.add(lrn);
         await enrollmentService.saveEnrollment(lrn, {
           name: student.name,
