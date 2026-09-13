@@ -1,0 +1,7 @@
+file,sharp,luma,clip_hi,contrast,reject,wash_hamming
+Abante.jpeg,1442.3,118.2,0.00,62.2,None,0.3649
+Antiola.jpg,1020.3,143.3,0.09,52.4,None,0.3393
+Bantayaon.jpeg,4281.8,131.1,0.74,57.5,None,0.2315
+Caguimbal.jpeg,1237.8,137.8,7.21,60.8,None,0.3405
+De Galicia.jpeg,1884.1,115.3,0.00,64.0,None,0.2705
+De Lara.jpeg,3329.8,125.6,1.77,60.6,None,0.2213

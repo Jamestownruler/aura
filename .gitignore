@@ -1,0 +1,16 @@
+# ---- NEVER commit: raw biometric / learner-PII datasets ----
+AURA_PALM_TEST/
+session1/
+session2/
+kikodector-master/palm-data-new/
+kikodector-master/backups/
+# (kikodector-master/.gitignore additionally excludes necessery/, Face-Images/,
+#  roster csvs, localStudents.ts, embeddings — keep that posture absolute.)
+
+# ---- session / scratch artifacts ----
+.zcode/
+shot-*.png
+verify-run.log
+
+# kikodector-master/.gitignore covers its own node_modules (any depth),
+# .expo, dist, android build outputs, *.log and PII files.

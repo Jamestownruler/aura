@@ -1,0 +1,32 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "ignoreDeprecations": "6.0",
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@/assets/*": [
+        "./assets/*"
+      ]
+    }
+  },
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    ".expo/types/**/*.ts",
+    "expo-env.d.ts"
+  ]
+  ,
+  "exclude": [
+    "mediapipe-samples",
+    "node_modules",
+    "build",
+    "android",
+    "ios",
+    "ux-testbench",
+    "Design mobile UI for AuRA expanded",
+    "Design mobile UI for Aura"
+  ]
+}

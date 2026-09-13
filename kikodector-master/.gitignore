@@ -1,0 +1,82 @@
+# Learn more https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files
+
+# dependencies
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Native
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Metro
+.metro-health-check*
+
+# debug
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# macOS
+.DS_Store
+*.pem
+
+# local env files
+.env*.local
+
+# credentials and secrets
+*.env
+*.env.*
+supabase-credentials.txt
+
+# typescript
+*.tsbuildinfo
+
+example
+
+# generated native folders
+# keep native source tracked for app builds
+
+# Android build outputs
+/android/**/build/
+/android/.gradle/
+/android/.idea/
+/android/app/build/
+/android/build/
+
+# iOS build outputs
+/ios/**/build/
+
+# student biometric / PII data - NEVER commit
+necessery/
+Face-Images/
+roster*.csv
+src/config/localStudents.ts
+src/config/rosterData.ts
+betelgeuse-embeddings*.json
+assets/betelgeuse-palm-templates.json
+facenet-processing-list.json
+betelgeuse-attendance-table.md
+mediapipe-samples/
+**/.gradle/
+**/build/
+
+# debug/session artifacts
+/device_frame.jpg
+/palm_comparison.png
+/new_antiola_roi.png
+/roi_from_device.jpg
+/greeting-and-quick-check-in.json
+scripts/__pycache__/
+*.log
+.venv/
+Kikodector_Source.zip

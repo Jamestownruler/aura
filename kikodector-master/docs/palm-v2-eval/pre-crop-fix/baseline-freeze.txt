@@ -1,0 +1,13 @@
+# Baseline freeze — Palm V2
+Date: 2026-09-03
+Source of truth: real version with Demo sheet.
+
+- assets/palmnet.tflite: 4051544 bytes, SHA256 C79818198B0F3D1CEA676217BE03E170B52B8F80A3048DD01E7CD91C15EAC78A
+- assets/betelgeuse-palm-embeddings.json: 99450 bytes
+- thresholds: PALM_MATCH=0.37 (relaxed from calibrated 0.60), PALM_COLLISION=0.55 frozen
+- contract: 160x160 RGB, per-channel mean-sub /127.5 (train-palmnet.py:177-183 mirrors palmNetService.ts:126-138)
+
+Live-frame gate (user decision 2026-09-03):
+- Synthetic held-out comparison SKIPPED — lab FAR/FRR does not predict wash-domain live behavior.
+- Ship gate = real palm_debug_last.jpg frames: FRR down, no FAR spike, 1:1 claimed-identity.
+- Needed from device: 2-3 failing palm_debug_last.jpg + palm_debug_input.jpg.

@@ -1,0 +1,50 @@
+/**
+ * Design tokens — 1:1 port of src/constants/theme.ts (Aurora clay system).
+ * Colors land in CSS variables (styles.css); JS reads them only where the RN
+ * app reads palette objects inline (gradients, hero orbs).
+ */
+
+export const Aurora = {
+  500: '#6E6EE8',
+  600: '#5B5BD6',
+  700: '#4A4AC2',
+  100: '#EDEDFC',
+  50: '#F5F5FE',
+} as const;
+
+export const BIOMETRIC_THRESHOLDS = {
+  FACE_MATCH: 0.75,
+  PALM_MATCH: 0.6,
+  PALM_RETRY_FLOOR: 0.25,
+  PALM_RIDGE_ACCEPT: 0.14,
+  PALM_RIDGE_REJECT: 0.49,
+  PALM_UNKNOWN: 0.35,
+  PALM_COLLISION: 0.73,
+  FACE_COLLISION: 0.82,
+} as const;
+
+export type Mode = 'regular' | 'testing';
+export type Biometric = 'face' | 'palm';
+export type RidgeFusionMode = 'demo' | 'general';
+
+export const DEMO_FACE_RANGE = { min: 0.5, max: 0.95 } as const;
+export const DEMO_PALM_RANGE = { min: 0.35, max: 0.8 } as const;
+
+export function snapCosine(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, Math.round(value * 100) / 100));
+}
+
+export function demoThresholdsDirty(faceMatch: number, palmMatch: number): boolean {
+  return (
+    snapCosine(faceMatch, DEMO_FACE_RANGE.min, DEMO_FACE_RANGE.max) !== BIOMETRIC_THRESHOLDS.FACE_MATCH ||
+    snapCosine(palmMatch, DEMO_PALM_RANGE.min, DEMO_PALM_RANGE.max) !== BIOMETRIC_THRESHOLDS.PALM_MATCH
+  );
+}
+
+export const Motion = {
+  pressScale: 0.97,
+  staggerMs: 30,
+} as const;
+
+/** Contactless kiosk result screens both dwell 6s (SuccessScreen/ErrorScreen). */
+export const AUTO_RETURN_SECONDS = 6;

@@ -1,0 +1,75 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "npm install dependencies",
+			"type": "shell",
+			"command": "npm.cmd install --legacy-peer-deps",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "npm install runtime deps",
+			"type": "shell",
+			"command": "npm.cmd install --legacy-peer-deps --omit=dev",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "expo doctor",
+			"type": "shell",
+			"command": "npx.cmd expo doctor",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "expo doctor",
+			"type": "shell",
+			"command": "npx.cmd expo-doctor",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "gradle assemble debug",
+			"type": "shell",
+			"command": "gradlew.bat --no-daemon --console plain -Dorg.gradle.workers.max=1 assembleDebug",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "gradle version",
+			"type": "shell",
+			"command": "Set-Location android; .\\gradlew.bat -version",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "gradle assemble debug",
+			"type": "shell",
+			"command": "& 'c:\\Users\\Ricca\\Downloads\\Kikodector\\android\\gradlew.bat' --no-daemon --console plain -Dorg.gradle.workers.max=1 assembleDebug",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "gradle assemble debug",
+			"type": "shell",
+			"command": "cmd.exe /d /s /c \"cd /d c:\\Users\\Ricca\\Downloads\\Kikodector\\android && gradlew.bat --no-daemon --console plain -Dorg.gradle.workers.max=1 assembleDebug\"",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "android build debug",
+			"type": "shell",
+			"command": "Set-Location 'c:\\Users\\Ricca\\Downloads\\Kikodector\\android'; .\\gradlew.bat --no-daemon --console plain -Dorg.gradle.workers.max=1 assembleDebug",
+			"isBackground": false,
+			"problemMatcher": []
+		},
+		{
+			"label": "find java",
+			"type": "shell",
+			"command": "where.exe java",
+			"isBackground": false,
+			"problemMatcher": []
+		}
+	]
+}

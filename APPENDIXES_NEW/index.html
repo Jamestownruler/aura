@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AURA — Appendixes (Web)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="phone">
+
+    <!-- ============ Home / biometric choice ============ -->
+    <section id="screen-home" class="screen is-active">
+      <header class="screen-header">
+        <span class="header-title">AURA</span>
+      </header>
+      <div class="screen-body">
+        <div class="intro">
+          <h1 class="display">Welcome.</h1>
+          <p class="body muted">Choose how you want to log attendance.</p>
+        </div>
+        <div class="choice-stack">
+          <button class="choice-card" data-biometric="face">
+            <span class="choice-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 8V5a2 2 0 0 1 2-2h3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M21 16v3a2 2 0 0 1-2 2h-3"/>
+                <circle cx="12" cy="10" r="2.2"/>
+                <path d="M7.5 17c.8-2 2.5-3 4.5-3s3.7 1 4.5 3"/>
+              </svg>
+            </span>
+            <span class="choice-copy">
+              <span class="headline">Face attendance</span>
+              <span class="caption muted">Position your face inside the camera area.</span>
+            </span>
+            <span class="chevron" aria-hidden="true">›</span>
+          </button>
+
+          <button class="choice-card" data-biometric="palm">
+            <span class="choice-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V12"/>
+                <path d="M11 12V4.5a1.5 1.5 0 0 1 3 0V12"/>
+                <path d="M14 12V6a1.5 1.5 0 0 1 3 0v7"/>
+                <path d="M17 13l1.6-2.6a1.4 1.4 0 0 1 2.4 1.4L18.5 17c-1.2 2.4-2.9 4-5.5 4-3.5 0-5-1.6-7-6l-1.4-3.1a1.4 1.4 0 0 1 2.5-1.2L8 13"/>
+              </svg>
+            </span>
+            <span class="choice-copy">
+              <span class="headline">Palm attendance</span>
+              <span class="caption muted">Hold your palm inside the camera area.</span>
+            </span>
+            <span class="chevron" aria-hidden="true">›</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ Capture screen (face / palm) ============ -->
+    <section id="screen-capture" class="screen">
+      <header class="screen-header">
+        <button id="back-button" class="back-button" aria-label="Go back">‹</button>
+        <span id="capture-title" class="header-title">Face attendance</span>
+        <span class="header-spacer"></span>
+      </header>
+
+      <div class="screen-body">
+        <div class="intro">
+          <div id="capture-avatar" class="avatar">AA</div>
+          <h1 class="display">Ready when you are.</h1>
+          <p id="capture-hint" class="body muted">Position your face inside the camera area.</p>
+        </div>
+
+        <div class="camera-container">
+          <video id="camera" autoplay playsinline muted></video>
+          <div id="guide" class="camera-guide"></div>
+          <div id="stage-status" class="stage-status">Starting camera…</div>
+        </div>
+
+        <div id="status-box" class="status-box">
+          <span id="status-text">Waiting for camera…</span>
+        </div>
+        <!-- NOTE: the "Log attendance" button is intentionally not part of
+             this build — camera + GUI only, no recognition, no logging. -->
+      </div>
+    </section>
+
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

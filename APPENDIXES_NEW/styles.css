@@ -1,0 +1,220 @@
+/* AURA Design System (web mirror of src/constants/theme.ts) */
+:root {
+  --aurora-500: #6E6EE8;
+  --aurora-600: #5B5BD6;
+  --aurora-700: #4A4AC2;
+  --aurora-100: #EDEDFC;
+  --aurora-50: #F5F5FE;
+
+  --n0: #FFFFFF;
+  --n50: #F6F6FA;
+  --n200: #E4E4EF;
+  --n500: #77778C;
+  --n700: #3A3A4A;
+  --n900: #16161F;
+  --stage: #0B0B12;
+
+  --success: #16A34A;
+  --danger: #DC2626;
+
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --card-shadow: 0 8px 24px rgba(22, 22, 31, 0.08);
+  --raised-shadow: 0 12px 28px rgba(22, 22, 31, 0.14);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--n50);
+  color: var(--n900);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+
+/* Phone-sized stage centered on the laptop screen */
+.phone {
+  max-width: 420px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: var(--n50);
+  box-shadow: var(--raised-shadow);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* ------------------------------------------------------------ screens */
+.screen { display: none; flex: 1; flex-direction: column; }
+.screen.is-active { display: flex; }
+
+.screen-header {
+  height: 56px;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+}
+
+.header-title {
+  flex: 1;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.header-spacer { width: 40px; }
+
+.back-button {
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 12px;
+  background: var(--n0);
+  color: var(--n900);
+  font-size: 24px;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--card-shadow);
+}
+.back-button:active { transform: scale(0.97); }
+
+.screen-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 16px 24px;
+}
+
+/* --------------------------------------------------------------- text */
+.display {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -1px;
+  margin: 8px 0 4px;
+}
+.headline { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+.body { font-size: 15px; line-height: 21px; margin: 0; }
+.caption { font-size: 13px; font-weight: 500; }
+.muted { color: var(--n500); }
+
+/* -------------------------------------------------------- home screen */
+.intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  margin-top: 16px;
+}
+
+.choice-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 28px;
+}
+
+.choice-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 18px;
+  border: 1px solid var(--n200);
+  border-radius: var(--radius-lg);
+  background: var(--n0);
+  box-shadow: var(--card-shadow);
+  cursor: pointer;
+  text-align: left;
+  color: var(--n900);
+  font-family: inherit;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+.choice-card:hover { border-color: var(--aurora-500); }
+.choice-card:active { transform: scale(0.97); }
+
+.choice-icon {
+  flex: 0 0 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-md);
+  background: var(--aurora-100);
+  color: var(--aurora-600);
+}
+
+.choice-copy { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.chevron { font-size: 22px; color: var(--n500); }
+
+/* ----------------------------------------------------- capture screen */
+.avatar {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--aurora-600);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.camera-container {
+  position: relative;
+  margin-top: 20px;
+  aspect-ratio: 3 / 4;
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  background: var(--stage);
+  flex: 1;
+  min-height: 320px;
+}
+
+#camera {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* front camera feel, like the phone */
+  transform: scaleX(-1);
+}
+
+.camera-guide {
+  position: absolute;
+  inset: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.48);
+  border-radius: 16px;
+  pointer-events: none;
+}
+
+.stage-status {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(11, 11, 18, 0.62);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-align: center;
+  backdrop-filter: blur(4px);
+}
+
+.status-box {
+  margin-top: 12px;
+  padding: 16px;
+  border-radius: var(--radius-md);
+  background: var(--n0);
+  box-shadow: var(--card-shadow);
+  font-size: 14px;
+  text-align: center;
+}

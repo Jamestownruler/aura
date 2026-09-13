@@ -1,0 +1,20 @@
+# Ignore web UI prototypes
+web-ui-prototype/
+web-prototype-v2/
+mediapipe-samples/
+
+# Ignore node_modules (will be installed on build server)
+node_modules/
+
+# Ignore build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+.expo/
+
+# Ignore cache
+.cache/
+.tmp/
+
+# Ignore logs
+*.log

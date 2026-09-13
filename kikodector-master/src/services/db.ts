@@ -1,0 +1,712 @@
+/**
+ * Local SQLite database for AURA (expo-sqlite, SDK 57).
+ *
+ * Owns three concerns the old AsyncStorage blobs couldn't:
+ *   - attendance history: one row per (student, school day) instead of a
+ *     single latest-per-LRN blob that erased previous days
+ *   - enrollments: per-row encrypted templates + `section` slot for the
+ *     upcoming AM/PM batch feature
+ *   - sync-ready writes: `synced_at IS NULL` marks rows the future
+ *     outbox layer still has to push
+ *
+ * Migration of legacy AsyncStorage data happens once, inside a transaction,
+ * and never deletes the old keys (non-destructive rollback).
+ */
+
+import { openDatabaseAsync, type SQLiteDatabase } from 'expo-sqlite';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { encryptPayload, decryptPayload, isVaultEnvelope } from '../utils/templateVault';
+import { toLocalDateKey } from '../utils/timeUtils';
+import { GUMAMELA_ROSTER } from '../config/gumamelaRoster';
+import type { ClassRecord, SectionId } from '../config/sections';
+
+const DB_NAME = 'aura.db';
+const DB_VERSION = 3;
+
+// Legacy AsyncStorage keys — kept in sync with the pre-SQLite services.
+const LEGACY_ENROLLMENTS_KEY = '@aura_local_enrollments';
+const LEGACY_ATTENDANCE_KEY = '@aura_attendance_records';
+const LEGACY_SETTINGS_KEY = '@aura_settings';
+
+export interface StoredEnrollment {
+  name: string;
+  gender?: 'M' | 'F';
+  section?: string;
+  faceEmbedding?: number[];
+  palmTemplate?: number[];
+}
+
+let dbPromise: Promise<SQLiteDatabase> | null = null;
+
+export function getDb(): Promise<SQLiteDatabase> {
+  if (!dbPromise) {
+    dbPromise = openDatabaseAsync(DB_NAME)
+      .then(async (db) => {
+        await db.execAsync('PRAGMA journal_mode = WAL');
+        await migrate(db);
+        await seedGumamela(db);
+        // Import INSIDE the cached promise: every concurrent first caller
+        // (theme, roster, attendance startup loads) then awaits the same
+        // completion and can never read pre-import (empty) data.
+        await importLegacyAsyncStorage(db);
+        return db;
+      })
+      .catch((error) => {
+        dbPromise = null; // a failed open must not be cached
+        throw error;
+      });
+  }
+  return dbPromise;
+}
+
+async function migrate(db: SQLiteDatabase): Promise<void> {
+  const versionRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  const currentVersion = versionRow?.user_version ?? 0;
+  if (currentVersion >= DB_VERSION) return;
+
+  if (currentVersion === 0) {
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS meta (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS students (
+        lrn TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        gender TEXT NOT NULL DEFAULT 'M',
+        section TEXT,
+        face_vault TEXT,
+        palm_vault TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS attendance (
+        lrn TEXT NOT NULL,
+        name TEXT NOT NULL,
+        gender TEXT NOT NULL DEFAULT 'M',
+        school_date TEXT NOT NULL,
+        timestamp TEXT NOT NULL,
+        time TEXT NOT NULL,
+        status TEXT NOT NULL,
+        method TEXT NOT NULL,
+        confidence REAL NOT NULL,
+        verified INTEGER NOT NULL,
+        section TEXT,
+        synced_at TEXT,
+        PRIMARY KEY (lrn, school_date)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_attendance_school_date
+        ON attendance(school_date);
+
+      CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY NOT NULL,
+        value TEXT NOT NULL
+      );
+    `);
+  }
+  // Future migrations: if (currentVersion === 1) { ... }
+  if (currentVersion === 1) {
+    // v2: sections land on attendance (class-select-plan.md). Existing rows
+    // are the AM pilot class — backfill 'am'.
+    await db.execAsync(`
+      ALTER TABLE attendance ADD COLUMN section TEXT;
+      UPDATE attendance SET section = 'am' WHERE section IS NULL;
+    `);
+  }
+  if (currentVersion <= 2) {
+    // v3: classes become data (enroll-new-class-plan.md). The two pilot
+    // classes seed with ids 'am'/'pm' so existing students.section /
+    // attendance.section values remain valid class ids.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS classes (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        period TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      INSERT OR IGNORE INTO classes (id, name, period, mode, created_at) VALUES
+        ('am', '10-Betelgeuse', 'am', 'regular', datetime('now')),
+        ('pm', '10-Gumamela', 'pm', 'testing', datetime('now'));
+    `);
+  }
+
+  await db.execAsync(`PRAGMA user_version = ${DB_VERSION}`);
+}
+
+// ---------------------------------------------------------------- helpers
+
+/** AES-GCM envelope (templateVault) or null when no vault is available. */
+async function sealTemplate(plain: number[] | undefined): Promise<string | null> {
+  if (!plain || plain.length === 0) return null;
+  const sealed = await encryptPayload(JSON.stringify(plain));
+  return sealed ?? JSON.stringify(plain); // legacy plaintext fallback
+}
+
+/** Decrypts a vault envelope back to a float array; null when absent/invalid. */
+async function openTemplate(vault: string | null): Promise<number[] | undefined> {
+  if (!vault) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(vault);
+    if (isVaultEnvelope(parsed)) {
+      const decrypted = await decryptPayload(vault);
+      if (!decrypted) return undefined;
+      const arr = JSON.parse(decrypted);
+      return Array.isArray(arr) ? arr : undefined;
+    }
+    return Array.isArray(parsed) ? (parsed as number[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function nowIso(): string {
+  return new Date().toISOString();
+}
+
+// ---------------------------------------------------------------- legacy import
+
+interface LegacyEnrollmentValue {
+  name?: string;
+  gender?: 'M' | 'F';
+  faceEmbedding?: number[];
+  palmTemplate?: number[];
+  embedding?: number[];
+}
+
+/**
+ * One-time import of the pre-SQLite AsyncStorage blobs. Runs inside a
+ * transaction so a mid-import crash leaves the DB untouched. Old keys are
+ * intentionally NOT removed — keeps rollback to the previous app version safe.
+ */
+async function importLegacyAsyncStorage(db: SQLiteDatabase): Promise<void> {
+  const flag = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM meta WHERE key = ?',
+    'legacy_import_done'
+  );
+  if (flag) return;
+
+  await db.withExclusiveTransactionAsync(async (txn) => {
+    // enrollments
+    try {
+      const raw = await AsyncStorage.getItem(LEGACY_ENROLLMENTS_KEY);
+      if (raw) {
+        let parsed: unknown = JSON.parse(raw);
+        if (isVaultEnvelope(parsed)) {
+          const decrypted = await decryptPayload(raw);
+          parsed = decrypted ? JSON.parse(decrypted) : null;
+        }
+        if (parsed && typeof parsed === 'object') {
+          for (const [lrn, value] of Object.entries(parsed as Record<string, unknown>)) {
+            if (!value || typeof value !== 'object') continue;
+            const record = value as LegacyEnrollmentValue;
+            const face = record.faceEmbedding ?? record.embedding;
+            await txn.runAsync(
+              `INSERT INTO students (lrn, name, gender, face_vault, palm_vault, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(lrn) DO NOTHING`,
+              [
+                lrn,
+                typeof record.name === 'string' ? record.name : '',
+                record.gender === 'F' ? 'F' : 'M',
+                await sealTemplate(face),
+                await sealTemplate(record.palmTemplate),
+                nowIso(),
+                nowIso(),
+              ]
+            );
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('Legacy enrollment import skipped:', error);
+    }
+
+    // attendance
+    try {
+      const raw = await AsyncStorage.getItem(LEGACY_ATTENDANCE_KEY);
+      if (raw) {
+        const records = JSON.parse(raw) as Array<{
+          lrn?: string;
+          name?: string;
+          gender?: 'M' | 'F';
+          timestamp?: string;
+          time?: string;
+          status?: string;
+          method?: string;
+          confidence?: number;
+          verified?: boolean;
+        }>;
+        if (Array.isArray(records)) {
+          for (const record of records) {
+            const lrn = record.lrn;
+            const timestamp = record.timestamp;
+            if (!lrn || !timestamp) continue;
+            await txn.runAsync(
+              `INSERT INTO attendance
+                 (lrn, name, gender, school_date, timestamp, time, status, method, confidence, verified, synced_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+               ON CONFLICT(lrn, school_date) DO NOTHING`,
+              [
+                lrn,
+                record.name ?? '',
+                record.gender === 'F' ? 'F' : 'M',
+                toLocalDateKey(new Date(timestamp)),
+                timestamp,
+                record.time ?? '',
+                record.status ?? 'ON TIME',
+                record.method ?? 'face',
+                typeof record.confidence === 'number' ? record.confidence : 0,
+                record.verified ? 1 : 0,
+              ]
+            );
+          }
+        }
+      }
+    } catch (error) {
+      console.warn('Legacy attendance import skipped:', error);
+    }
+
+    // settings (still JSON-shaped; kept whole to preserve the AppSettings
+    // migration logic in storageService)
+    try {
+      const raw = await AsyncStorage.getItem(LEGACY_SETTINGS_KEY);
+      if (raw) {
+        await txn.runAsync(
+          'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO NOTHING',
+          ['app_settings', raw]
+        );
+      }
+    } catch (error) {
+      console.warn('Legacy settings import skipped:', error);
+    }
+
+    await txn.runAsync(
+      "INSERT INTO meta (key, value) VALUES ('legacy_import_done', ?)",
+      [nowIso()]
+    );
+  });
+}
+
+// ---------------------------------------------------------------- section seed
+
+/**
+ * One-time seed of the 10-Gumamela placeholder roster (PM). Guarded by a meta
+ * flag: never re-seeds after a wipe (a wiped classroom re-imports its real
+ * roster), and never overwrites rows that exist (idempotent per LRN).
+ */
+async function seedGumamela(db: SQLiteDatabase): Promise<void> {
+  const flag = await db.getFirstAsync<{ value: string }>(
+    'SELECT value FROM meta WHERE key = ?',
+    'gumamela_seed_done'
+  );
+  if (flag) return;
+
+  for (const student of GUMAMELA_ROSTER) {
+    await db.runAsync(
+      `INSERT INTO students (lrn, name, gender, section, face_vault, palm_vault, created_at, updated_at)
+       VALUES (?, ?, ?, 'pm', NULL, NULL, ?, ?)
+       ON CONFLICT(lrn) DO NOTHING`,
+      [student.lrn, student.name, student.gender, nowIso(), nowIso()]
+    );
+  }
+  await db.runAsync(
+    "INSERT INTO meta (key, value) VALUES ('gumamela_seed_done', ?)",
+    [nowIso()]
+  );
+}
+
+// ---------------------------------------------------------------- classes
+
+/** AM-batch classes first, then PM, then by creation — stable card order. */
+async function getClasses(): Promise<ClassRecord[]> {
+  const db = await getDb();
+  const rows = await db.getAllAsync<{ id: string; name: string; period: string; mode: string; created_at: string }>(
+    `SELECT id, name, period, mode, created_at FROM classes
+     ORDER BY CASE period WHEN 'am' THEN 0 WHEN 'pm' THEN 1 ELSE 2 END, created_at ASC`
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    name: row.name,
+    period: row.period === 'pm' ? 'pm' : row.period === 'am' ? 'am' : 'pm',
+    mode: row.mode === 'testing' ? 'testing' : 'regular',
+    createdAt: row.created_at,
+  }));
+}
+
+async function getClass(id: SectionId): Promise<ClassRecord | undefined> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ id: string; name: string; period: string; mode: string; created_at: string }>(
+    'SELECT id, name, period, mode, created_at FROM classes WHERE id = ?',
+    id
+  );
+  if (!row) return undefined;
+  return {
+    id: row.id,
+    name: row.name,
+    period: row.period === 'am' ? 'am' : 'pm',
+    mode: row.mode === 'testing' ? 'testing' : 'regular',
+    createdAt: row.created_at,
+  };
+}
+
+/** Insert-or-update by id; callers resolve name collisions (merge) first. */
+async function upsertClass(record: ClassRecord): Promise<void> {
+  const db = await getDb();
+  await db.runAsync(
+    `INSERT INTO classes (id, name, period, mode, created_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET name = excluded.name, period = excluded.period, mode = excluded.mode`,
+    [record.id, record.name, record.period, record.mode, record.createdAt]
+  );
+}
+
+async function findClassByName(name: string): Promise<ClassRecord | undefined> {
+  const db = await getDb();
+  const row = await db.getFirstAsync<{ id: string }>(
+    'SELECT id FROM classes WHERE LOWER(TRIM(name)) = LOWER(TRIM(?)) LIMIT 1',
+    name
+  );
+  return row ? getClass(row.id) : undefined;
+}
+
+// ---------------------------------------------------------------- api
+
+export const dbService = {
+  /** Opens (once) and returns the shared database handle. */
+  async getDb(): Promise<SQLiteDatabase> {
+    return getDb();
+  },
+
+  getClasses,
+  getClass,
+  upsertClass,
+  findClassByName,
+
+  newClassId(): string {
+    return `c_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4).toString(36)}`;
+  },
+
+  /**
+   * Enrolls or merges one student. Biometric templates merge per-field —
+   * enrolling a palm must never erase an existing face template (same
+   * contract as the old AsyncStorage implementation).
+   */
+  async upsertStudent(
+    lrn: string,
+    data: { name?: string; gender?: 'M' | 'F'; section?: string; faceEmbedding?: number[]; palmTemplate?: number[] }
+  ): Promise<void> {
+    const db = await getDb();
+    const existing = await db.getFirstAsync<{
+      name: string;
+      gender: string;
+      section: string | null;
+      face_vault: string | null;
+      palm_vault: string | null;
+    }>('SELECT name, gender, section, face_vault, palm_vault FROM students WHERE lrn = ?', lrn);
+
+    const faceVault =
+      data.faceEmbedding && data.faceEmbedding.length > 0
+        ? await sealTemplate(data.faceEmbedding)
+        : existing?.face_vault ?? null;
+    const palmVault =
+      data.palmTemplate && data.palmTemplate.length > 0
+        ? await sealTemplate(data.palmTemplate)
+        : existing?.palm_vault ?? null;
+
+    await db.runAsync(
+      `INSERT INTO students (lrn, name, gender, section, face_vault, palm_vault, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(lrn) DO UPDATE SET
+         name = excluded.name,
+         gender = excluded.gender,
+         section = COALESCE(excluded.section, students.section),
+         face_vault = excluded.face_vault,
+         palm_vault = excluded.palm_vault,
+         updated_at = excluded.updated_at`,
+      [
+        lrn,
+        data.name || existing?.name || '',
+        data.gender ?? (existing?.gender === 'F' ? 'F' : 'M'),
+        data.section ?? existing?.section ?? null,
+        faceVault,
+        palmVault,
+        nowIso(),
+        nowIso(),
+      ]
+    );
+  },
+
+  async deleteStudent(lrn: string): Promise<void> {
+    const db = await getDb();
+    await db.runAsync('DELETE FROM students WHERE lrn = ?', lrn);
+  },
+
+  async deleteAllStudents(): Promise<void> {
+    const db = await getDb();
+    await db.runAsync('DELETE FROM students');
+  },
+
+  /** Decrypted enrollment map keyed by LRN (same shape as the old blob). */
+  async loadEnrollmentMap(): Promise<Record<string, StoredEnrollment>> {
+    const db = await getDb();
+    const rows = await db.getAllAsync<{
+      lrn: string;
+      name: string;
+      gender: string;
+      section: string | null;
+      face_vault: string | null;
+      palm_vault: string | null;
+    }>('SELECT lrn, name, gender, section, face_vault, palm_vault FROM students');
+
+    const map: Record<string, StoredEnrollment> = {};
+    for (const row of rows) {
+      const faceEmbedding = await openTemplate(row.face_vault);
+      const palmTemplate = await openTemplate(row.palm_vault);
+      if (!faceEmbedding && !palmTemplate && !row.name) continue;
+      map[row.lrn] = {
+        name: row.name,
+        gender: row.gender === 'F' ? 'F' : 'M',
+        section: row.section ?? undefined,
+        faceEmbedding,
+        palmTemplate,
+      };
+    }
+    return map;
+  },
+
+  /** Same, scoped to one class section (class-select scoping). No section = all. */
+  async loadEnrollmentMapForSection(section: SectionId): Promise<Record<string, StoredEnrollment>> {
+    const db = await getDb();
+    const rows = section
+      ? await db.getAllAsync<{
+          lrn: string;
+          name: string;
+          gender: string;
+          section: string | null;
+          face_vault: string | null;
+          palm_vault: string | null;
+        }>(
+          'SELECT lrn, name, gender, section, face_vault, palm_vault FROM students WHERE section = ?',
+          section
+        )
+      : await db.getAllAsync<{
+          lrn: string;
+          name: string;
+          gender: string;
+          section: string | null;
+          face_vault: string | null;
+          palm_vault: string | null;
+        }>('SELECT lrn, name, gender, section, face_vault, palm_vault FROM students');
+
+    const map: Record<string, StoredEnrollment> = {};
+    for (const row of rows) {
+      const faceEmbedding = await openTemplate(row.face_vault);
+      const palmTemplate = await openTemplate(row.palm_vault);
+      if (!faceEmbedding && !palmTemplate && !row.name) continue;
+      map[row.lrn] = {
+        name: row.name,
+        gender: row.gender === 'F' ? 'F' : 'M',
+        section: row.section ?? undefined,
+        faceEmbedding,
+        palmTemplate,
+      };
+    }
+    return map;
+  },
+
+  /**
+   * Enrollment counts for the class cards: how many students in the section
+   * have at least one biometric template vs. total roster rows.
+   */
+  async getSectionEnrollmentCounts(section: SectionId): Promise<{ enrolled: number; total: number }> {
+    const db = await getDb();
+    const row = await db.getFirstAsync<{ total: number; enrolled: number }>(
+      `SELECT
+         COUNT(*) AS total,
+         SUM(CASE WHEN face_vault IS NOT NULL OR palm_vault IS NOT NULL THEN 1 ELSE 0 END) AS enrolled
+       FROM students WHERE section = ?`,
+      section
+    );
+    return { enrolled: row?.enrolled ?? 0, total: row?.total ?? 0 };
+  },
+
+  /**
+   * Per-student enrollment states for the session list — vault PRESENCE only,
+   * envelopes are never decrypted here (templates open only inside the
+   * capture pipeline). Bundled-roster students (not yet in the DB) are the
+   * caller's responsibility to merge.
+   */
+  async getSectionEnrollmentStates(section: SectionId): Promise<EnrollmentStateRow[]> {
+    const db = await getDb();
+    const rows = await db.getAllAsync<{
+      lrn: string;
+      name: string;
+      gender: string;
+      hasFace: number;
+      hasPalm: number;
+    }>(
+      `SELECT lrn, name, gender,
+         face_vault IS NOT NULL AS hasFace,
+         palm_vault IS NOT NULL AS hasPalm
+       FROM students WHERE section = ?`,
+      section
+    );
+    return rows.map((row) => ({
+      lrn: row.lrn,
+      name: row.name,
+      gender: row.gender === 'F' ? 'F' : 'M',
+      hasFace: Boolean(row.hasFace),
+      hasPalm: Boolean(row.hasPalm),
+    }));
+  },
+
+  /**
+   * One check-in per (student, school day) — latest timestamp wins. This is
+   * the database-enforced version of fix-plan P2.10 with the day dimension
+   * restored (the old blob keyed by LRN alone and silently dropped history).
+   */
+  async saveAttendanceRecord(record: {
+    lrn: string;
+    name: string;
+    gender: 'M' | 'F';
+    section: SectionId;
+    timestamp: string; // ISO
+    time: string; // display
+    status: string;
+    method: string;
+    confidence: number;
+    verified: boolean;
+  }): Promise<void> {
+    const db = await getDb();
+    await db.runAsync(
+      `INSERT INTO attendance
+         (lrn, name, gender, school_date, timestamp, time, status, method, confidence, verified, section, synced_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
+       ON CONFLICT(lrn, school_date) DO UPDATE SET
+         timestamp = excluded.timestamp,
+         time = excluded.time,
+         status = excluded.status,
+         method = excluded.method,
+         confidence = excluded.confidence,
+         verified = excluded.verified,
+         section = excluded.section,
+         synced_at = NULL`,
+      [
+        record.lrn,
+        record.name,
+        record.gender,
+        toLocalDateKey(new Date(record.timestamp)),
+        record.timestamp,
+        record.time,
+        record.status,
+        record.method,
+        record.confidence,
+        record.verified ? 1 : 0,
+        record.section,
+      ]
+    );
+  },
+
+  async getAllAttendance(): Promise<AttendanceRow[]> {
+    const db = await getDb();
+    return db.getAllAsync<AttendanceRow>(
+      'SELECT lrn, name, gender, timestamp, time, status, method, confidence, verified, section FROM attendance ORDER BY timestamp DESC'
+    );
+  },
+
+  async getAttendanceBySchoolDate(schoolDate: string, section?: SectionId): Promise<AttendanceRow[]> {
+    const db = await getDb();
+    if (section) {
+      return db.getAllAsync<AttendanceRow>(
+        'SELECT lrn, name, gender, timestamp, time, status, method, confidence, verified, section FROM attendance WHERE school_date = ? AND section = ? ORDER BY timestamp DESC',
+        schoolDate,
+        section
+      );
+    }
+    return db.getAllAsync<AttendanceRow>(
+      'SELECT lrn, name, gender, timestamp, time, status, method, confidence, verified, section FROM attendance WHERE school_date = ? ORDER BY timestamp DESC',
+      schoolDate
+    );
+  },
+
+  async getAttendanceByMonth(monthKey: string, section?: SectionId): Promise<AttendanceRow[]> {
+    const db = await getDb();
+    if (section) {
+      return db.getAllAsync<AttendanceRow>(
+        `SELECT lrn, name, gender, timestamp, time, status, method, confidence, verified, section
+         FROM attendance WHERE school_date LIKE ? AND section = ? ORDER BY timestamp ASC`,
+        `${monthKey}%`,
+        section
+      );
+    }
+    return db.getAllAsync<AttendanceRow>(
+      `SELECT lrn, name, gender, timestamp, time, status, method, confidence, verified, section
+       FROM attendance WHERE school_date LIKE ? ORDER BY timestamp ASC`,
+      `${monthKey}%`
+    );
+  },
+
+  async clearAllAttendance(): Promise<void> {
+    const db = await getDb();
+    await db.runAsync('DELETE FROM attendance');
+  },
+
+  async deleteAttendanceByLRN(lrn: string): Promise<void> {
+    const db = await getDb();
+    await db.runAsync('DELETE FROM attendance WHERE lrn = ?', lrn);
+  },
+
+  // -------------------------------------------------------------- settings kv
+
+  async getSetting(key: string): Promise<string | null> {
+    const db = await getDb();
+    const row = await db.getFirstAsync<{ value: string }>(
+      'SELECT value FROM settings WHERE key = ?',
+      key
+    );
+    return row?.value ?? null;
+  },
+
+  async setSetting(key: string, value: string): Promise<void> {
+    const db = await getDb();
+    await db.runAsync(
+      'INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      key,
+      value
+    );
+  },
+
+  async deleteSetting(key: string): Promise<void> {
+    const db = await getDb();
+    await db.runAsync('DELETE FROM settings WHERE key = ?', key);
+  },
+
+  async clearAllSettings(): Promise<void> {
+    const db = await getDb();
+    await db.runAsync('DELETE FROM settings');
+  },
+};
+
+export interface AttendanceRow {
+  lrn: string;
+  name: string;
+  gender: string;
+  timestamp: string;
+  time: string;
+  status: string;
+  method: string;
+  confidence: number;
+  verified: number;
+  section?: string | null;
+}
+
+export interface EnrollmentStateRow {
+  lrn: string;
+  name: string;
+  gender: 'M' | 'F';
+  hasFace: boolean;
+  hasPalm: boolean;
+}
