@@ -21,7 +21,7 @@ import { GUMAMELA_ROSTER } from '../config/gumamelaRoster';
 import type { ClassRecord, SectionId } from '../config/sections';
 
 const DB_NAME = 'aura.db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 // Legacy AsyncStorage keys — kept in sync with the pre-SQLite services.
 const LEGACY_ENROLLMENTS_KEY = '@aura_local_enrollments';
@@ -132,6 +132,11 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
         ('am', '10-Betelgeuse', 'am', 'regular', datetime('now')),
         ('pm', '10-Gumamela', 'pm', 'testing', datetime('now'));
     `);
+  }
+  if (currentVersion <= 3) {
+    // v4: sync outbox marks (docs/sync-outbox.md). synced_at NULL = "has not
+    // left this device"; applyBundle re-marks on touch, markPushed clears.
+    await db.execAsync('ALTER TABLE students ADD COLUMN synced_at TEXT;');
   }
 
   await db.execAsync(`PRAGMA user_version = ${DB_VERSION}`);
@@ -417,15 +422,16 @@ export const dbService = {
         : existing?.palm_vault ?? null;
 
     await db.runAsync(
-      `INSERT INTO students (lrn, name, gender, section, face_vault, palm_vault, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO students (lrn, name, gender, section, face_vault, palm_vault, created_at, updated_at, synced_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
        ON CONFLICT(lrn) DO UPDATE SET
          name = excluded.name,
          gender = excluded.gender,
          section = COALESCE(excluded.section, students.section),
          face_vault = excluded.face_vault,
          palm_vault = excluded.palm_vault,
-         updated_at = excluded.updated_at`,
+         updated_at = excluded.updated_at,
+         synced_at = NULL`,
       [
         lrn,
         data.name || existing?.name || '',

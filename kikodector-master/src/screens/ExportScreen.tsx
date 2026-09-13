@@ -8,6 +8,9 @@ import { AttendanceRecord } from '@/types/storage';
 import type { AppSettings } from '@/services/storageService';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
+import * as DocumentPicker from 'expo-document-picker';
+import * as syncService from '@/services/syncService';
+import type { PendingCounts } from '@/services/syncService';
 import { Bluetooth, HardDrive } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -34,13 +37,21 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
   const [roster, setRoster] = useState<LocalStudent[]>([]);
   // Which export is running (null = idle) — spinners must not both spin.
   const [exporting, setExporting] = useState<null | 'bluetooth' | 'otg'>(null);
+  // Sync outbox: pending rows waiting to leave the device + the active leg.
+  const [pending, setPending] = useState<PendingCounts | null>(null);
+  const [syncing, setSyncing] = useState<null | 'push' | 'pull'>(null);
   // SF2 layout: 'monthly' is the official form (default); 'daily' is a
   // single-day log kept for demos. Switch lives in Settings.
   const [format, setFormat] = useState<'daily' | 'monthly'>('monthly');
   const monthKey = selectedDate.slice(0, 7); // YYYY-MM
 
+  const refreshPending = () => {
+    syncService.getPendingCounts().then(setPending).catch(() => {});
+  };
+
   useEffect(() => {
     let cancelled = false;
+    refreshPending();
     dbService.getClass(section).then((record) => {
       if (!cancelled) setActiveSection(record ?? null);
     }).catch((error) => console.error('Failed to load class:', error));
@@ -143,6 +154,80 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
     }
   };
 
+  // Push: build the outbox bundle and write it where the teacher points.
+  // SAF save-to-folder is the only verifiable transport (the share sheet
+  // resolves on dismiss), so marks happen only after the file exists on disk.
+  const handlePush = async () => {
+    if (syncing) return;
+    setSyncing('push');
+    try {
+      const bundle = await syncService.buildBundle();
+      if (bundle.rowKeys.attendance.length === 0 && bundle.rowKeys.students.length === 0) {
+        Alert.alert('Nothing to back up', 'Every record has already left this device.');
+        return;
+      }
+      const permissions = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+      if (!permissions.granted) return; // cancelled — the outbox keeps everything
+      const filename = `AURA_SYNC_${await syncService.getDeviceId()}_${toLocalDateKey(new Date()).replace(/-/g, '')}.json`;
+      const safUri = await FileSystem.StorageAccessFramework.createFileAsync(
+        permissions.directoryUri,
+        filename.replace(/\.json$/, ''),
+        'application/json'
+      );
+      await FileSystem.writeAsStringAsync(safUri, bundle.json, {
+        encoding: FileSystem.EncodingType.UTF8,
+      });
+      // The file exists on disk — only now may the outbox clear.
+      await syncService.markPushed(bundle.rowKeys, bundle.generatedAt);
+      playVoice('export_done');
+      Alert.alert(
+        'Backup saved',
+        `${filename}\n\n${bundle.rowKeys.attendance.length} check-ins and ${bundle.rowKeys.students.length} learners left this device.`
+      );
+    } catch (error) {
+      console.error('Sync push failed:', error);
+      Alert.alert('Backup failed', 'Something went wrong while saving the backup. Try again.');
+    } finally {
+      setSyncing(null);
+      refreshPending();
+    }
+  };
+
+  // Pull: merge a pushed bundle from another device (or an earlier backup of
+  // this one). Older/equal rows are skipped, so re-importing is a no-op.
+  const handlePull = async () => {
+    if (syncing) return;
+    setSyncing('pull');
+    try {
+      const picked = await DocumentPicker.getDocumentAsync({
+        multiple: false,
+        copyToCacheDirectory: true,
+        type: ['application/json', 'application/octet-stream'],
+      });
+      if (picked.canceled || picked.assets.length === 0) return;
+      const text = await FileSystem.readAsStringAsync(picked.assets[0].uri, {
+        encoding: FileSystem.EncodingType.UTF8,
+      });
+      const result = await syncService.applyBundle(JSON.parse(text));
+      Alert.alert(
+        'Backup merged',
+        `Check-ins: ${result.attendanceApplied} added, ${result.attendanceSkipped} already newer.\n` +
+        `Learners: ${result.studentsApplied} added or updated, ${result.studentsSkipped} already newer.`
+      );
+    } catch (error) {
+      console.error('Sync pull failed:', error);
+      Alert.alert(
+        'Merge failed',
+        error instanceof Error && error.message.includes('AuRA')
+          ? error.message
+          : 'That file could not be read as an AuRA backup.'
+      );
+    } finally {
+      setSyncing(null);
+      refreshPending();
+    }
+  };
+
   const uniqueRecords = Array.from(
     new Map(records.map((r) => [r.lrn, r])).values()
   );
@@ -191,6 +276,51 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
         {uniqueRecords.length === 0 && (
           <Text style={styles.emptyHint}>No check-ins yet today — records appear here after students check in.</Text>
         )}
+
+        {/* Sync outbox: the backup tray. Records ride out as a JSON file the
+            app can merge back in; biometric vaults never leave the device. */}
+        <Glass style={styles.syncCard}>
+          <Text style={styles.syncTitle}>Backup</Text>
+          <Text style={styles.syncCount}>
+            {pending
+              ? `${pending.attendance + pending.students} record${pending.attendance + pending.students === 1 ? '' : 's'} waiting to leave this device`
+              : 'Checking…'}
+          </Text>
+          <Text style={styles.syncHint}>
+            Push saves a backup file you keep. Pull restores one onto this tablet.
+            Biometrics never leave the device.
+          </Text>
+          <View style={styles.syncRow}>
+            <Pressable
+              onPress={handlePush}
+              disabled={syncing !== null}
+              style={[styles.syncButton, syncing !== null && styles.disabled]}
+              accessibilityRole="button"
+              accessibilityLabel="Push backup file to a folder"
+              accessibilityState={{ disabled: syncing !== null, busy: syncing === 'push' }}
+            >
+              {syncing === 'push' ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.syncButtonText}>Push backup</Text>
+              )}
+            </Pressable>
+            <Pressable
+              onPress={handlePull}
+              disabled={syncing !== null}
+              style={[styles.syncButton, styles.syncButtonSecondary, syncing !== null && styles.disabled]}
+              accessibilityRole="button"
+              accessibilityLabel="Pull backup file into this device"
+              accessibilityState={{ disabled: syncing !== null, busy: syncing === 'pull' }}
+            >
+              {syncing === 'pull' ? (
+                <ActivityIndicator color={colors.primary} />
+              ) : (
+                <Text style={[styles.syncButtonText, styles.syncButtonTextSecondary]}>Pull backup</Text>
+              )}
+            </Pressable>
+          </View>
+        </Glass>
 
         <Pressable
           onPress={() => handleExport('bluetooth')}
@@ -355,6 +485,55 @@ const makeStyles = (c: AppPalette) => StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
     marginBottom: 16,
+  },
+  syncCard: {
+    padding: 16,
+    borderRadius: 16,
+    marginBottom: 16,
+  },
+  syncTitle: {
+    color: c.text,
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  syncCount: {
+    color: c.text,
+    fontSize: 15,
+    fontWeight: '600',
+    marginTop: 8,
+  },
+  syncHint: {
+    color: c.textSecondary,
+    fontSize: 13,
+    marginTop: 4,
+    lineHeight: 18,
+  },
+  syncRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 12,
+  },
+  syncButton: {
+    flex: 1,
+    minHeight: 48,
+    borderRadius: 12,
+    backgroundColor: c.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 8,
+  },
+  syncButtonSecondary: {
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.hairline,
+  },
+  syncButtonText: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  syncButtonTextSecondary: {
+    color: c.primary,
   },
   exportPress: {
     marginBottom: 12,
