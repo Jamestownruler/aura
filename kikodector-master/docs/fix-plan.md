@@ -7,20 +7,25 @@ Standing rules: model + templates + thresholds move as a SET; live logcat gate b
 
 ## P0 — Identity correctness (do first)
 
-### 1. Stranger leak in palm path
+### 1. Stranger leak in palm path (shipped — verified in code 2026-09-13)
 - Files: `src/screens/CaptureScreen.tsx:389-521`, `src/features/biometrics/palm/palmMatcher.ts:166`, `src/config/biometricThresholds.ts:81`
 - Problem: palm 1:1 never consults `PALM_UNKNOWN` (0.35). Sub-floor strangers fall through to `onLog({matched:false, student: galleryBest.student})` — wrong-person record.
 - Fix:
   1. After `findBestPalmMatch`, if `best.score < PALM_UNKNOWN` → `onLog({matched:false, student:null, status:'not_enrolled'})`.
   2. Skip ridge fusion + skip retry for strangers (retrying a stranger is pointless).
   3. Only enter borderline band when `score >= PALM_UNKNOWN`.
-- QA: unit test (stranger → null student, no retry); live logcat `PALM 1:1` confirms.
-- Rollback: revert hunk.
+- Status: implemented — stranger gate runs before the borderline band
+  (CaptureScreen `PALM NOT-ENROLLED` branch, `verdict: 'not_enrolled'`, skips
+  fusion/retry), so sub-UNKNOWN never reaches fusion. QA note: the unit test
+  from the original spec is still open — the decision tree lives inline in
+  CaptureScreen, not extracted. Live logcat gate applies on next device run.
 
-### 2. Ridge demo flag disables face blink
+### 2. Ridge demo flag disables face blink (shipped — verified in code 2026-09-13)
 - File: `src/screens/CaptureScreen.tsx:268`
 - Problem: `ridgeMode !== 'demo'` gates face `blinked` enforcement — cross-biometric coupling.
 - Fix: separate flags; ridge mode only affects palm fusion.
+- Status: implemented — blink enforcement is `livenessAvailable && !blinked`
+  with no ridge condition; a comment at the liveness block cites P0.2.
 
 ### 3. Bad LRN typo → consistency guard (corrected 2026-09-07)
 - File: `src/config/localStudents.ts:143-148` (`1070114160064`, 13 digits)
@@ -44,9 +49,14 @@ Standing rules: model + templates + thresholds move as a SET; live logcat gate b
 - Evidence: the ternary (`-90.0 if ok is False else 90.0`) covers None → 90.0 default, and `make_roi_extractor(offset)` only runs after offset is set. No crash path.
 - Fix (shipped): clarifying comment only, no behavior change.
 
-### 7. ABGR G/B swap
+### 7. ABGR G/B swap (shipped — verified in code 2026-09-13)
 - File: `src/features/biometrics/palm/palmNetService.ts:257-261` (vs correct XBGR `:274-277`)
 - Fix: correct channel order; add pixel-format unit test.
+- Status: implemented — ABGR branch corrected (now `r=+3, g=+2, b=+1`, the
+  comment cites P1.7) and a BGR 3-byte guard added (grill finding A4).
+  Open sub-item: the **pixel-format unit test** was never written — the
+  channel logic sits inline in `loadRoiRgb`; extracting it to a pure function
+  would make it Node-testable like `syncMerge.ts`.
 
 ### 8. Face ensemble mismatch (documented 2026-09-07, no code change)
 - Files: `src/features/biometrics/face/faceNetService.ts:186-189` (3-view live ensemble) vs `scripts/generate-cropped-face-embeddings.py:135-140` (single-view gallery templates)
