@@ -162,19 +162,23 @@ condition, where the subject places their eyes in an on-screen region. The
 
 ## 4. Open blockers (decide before the images arrive)
 
-1. **Training data — RESOLVED, licence decision still open.** Oxford's VGGFace2
-   links are dead, but HuggingFace hosts ungated mirrors that need no account.
-   Chosen: `chronopt-research/cropped-vggface2-224`, already face-cropped,
-   sharded so a subset suffices. Shard 0 downloaded (459.9 MB, 215 identities).
-   Grab more shards only if the offline numbers justify it.
-   **Open:** the corpus is **non-commercial / research only**. Fine for a school
-   project; a wall if this ever ships. Worth a group decision, not mine.
-   UFPR-Periocular (the paper's eval set) is not freely available — we will
-   validate on our own students instead.
+1. **Training data — RESOLVED.** Oxford's VGGFace2 links are dead, but
+   HuggingFace hosts ungated mirrors that need no account. Chosen:
+   `chronopt-research/cropped-vggface2-224`, already face-cropped, sharded so a
+   subset suffices. Shard 0 downloaded (459.9 MB, 215 identities). Grab more
+   shards only if the offline numbers justify it.
+   **Licence: SETTLED (2026-09-22, group decision).** The corpus is
+   non-commercial / research only. Confirmed with the group that this project
+   is not sold commercially, so the restriction is satisfied. Re-opening this
+   requires the project's distribution model to change.
+   The files stay gitignored regardless — 480 MB/shard and third-party data has
+   no business in this history.
+   UFPR-Periocular (the paper's eval set) is not freely available — we validate
+   on our own students instead.
 2. **No GPU on this machine** (`torch 2.13.0+cpu`, `cuda False`). Full VGG2
    training is not happening here. Fine-tuning a pretrained backbone on a
    subset is feasible but slow — plan for hours, not minutes, and confirm
-   whether the group has a GPU box.
+   whether the group has a GPU box. **This is the only remaining blocker.**
 3. **Model size / latency.** ResNet50 is 25.6M params; MobileNetv2 is 3.5M and
    scores 1.49% vs 1.47% — statistically a wash. **MobileNetv2 is the better
    tablet choice** and is the default unless measurement says otherwise.
