@@ -99,3 +99,13 @@ shots/
 # steps in docs/bugfix-palm-crop-hub.md keep working.
 .zcode-tmp/
 .zcode-tmp/__pycache__/
+
+# External training corpora for the periocular work (docs/periocular-plan.md).
+# VGGFace2 mirrors on HuggingFace are ungated but NON-COMMERCIAL / research
+# only, and are ~480MB per parquet shard — never commit them, and never
+# redistribute them. Kept outside the repo by default; this rule is the
+# belt-and-braces if someone points a download here instead.
+/data-external/
+*.parquet
+*.rar
+*.tar.gz

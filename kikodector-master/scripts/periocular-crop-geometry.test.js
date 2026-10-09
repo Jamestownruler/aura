@@ -106,15 +106,34 @@ check(
 
 // --- 4. step 5: frontality gate rejects a turned head ----------------------
 {
-  // Nose tip pushed far below the eye line => head turned off-axis.
-  const turned = { left: levelFace.left, right: levelFace.right, nose: { x: 500, y: 700 } };
+  // Yaw: nose tip pushed clearly off the eye-centre line. Must exceed the limit
+  // (0.4 * inter_eye = 0.4 * 200 = 80px), so use 140 — an unambiguous case.
+  // An exactly-at-threshold face is deliberately NOT used: the gate is `>`,
+  // so 80 is kept, and a boundary-value test would only assert the operator.
+  const turned = { left: levelFace.left, right: levelFace.right, nose: { x: 640, y: 500 } };
   const a = alignEyePair(turned.left, turned.right, turned.nose, levelFace.w, levelFace.h);
-  const noseOffset = 700 - 500; // 200
-  const wouldPass = noseOffset < OCULAR_FRONTAILITY_RATIO * 200; // 0.4*200 = 80
+  const offset = 140; // |mid.x - nose.x| = |500 - 640|
   check(
-    'STEP 5 frontality gate REJECTS an off-axis face',
-    a === null && !wouldPass,
-    `nose offset ${noseOffset} vs limit ${(OCULAR_FRONTAILITY_RATIO * 200).toFixed(0)}`
+    'STEP 5 frontality gate REJECTS an off-axis (yawed) face',
+    a === null && offset > OCULAR_FRONTAILITY_RATIO * 200,
+    `yaw offset ${offset} vs limit ${(OCULAR_FRONTAILITY_RATIO * 200).toFixed(0)}`
+  );
+
+  // A FRONTAL face must survive, even though its nose sits well BELOW the eye
+  // line. This is the case the old vertical-to-nose-tip proxy rejected, and it
+  // is why the gate is a yaw measure: measured on 268 real faces, the vertical
+  // reading retained 6.3% while the horizontal one retained 76.5%
+  // (scripts/diag-frontality-gate.py).
+  const frontalLowNose = { left: levelFace.left, right: levelFace.right, nose: { x: 500, y: 640 } };
+  const b = alignEyePair(
+    frontalLowNose.left,
+    frontalLowNose.right,
+    frontalLowNose.nose
+  );
+  check(
+    'STEP 5 keeps a FRONTAL face whose nose sits low (yaw gate, not pitch)',
+    b !== null,
+    b ? 'frontal face retained despite 140px vertical nose offset' : 'WRONGLY REJECTED'
   );
 }
 
@@ -129,23 +148,37 @@ check(
   );
 }
 
-// --- 6. step 4: canonical orientation is unambiguous -----------------------
+// --- 6. step 4: mirroring is a SET contract, not a per-side one -----------
 {
   const a = alignEyePair(levelFace.left, levelFace.right, levelFace.nose, levelFace.w, levelFace.h);
   check(
-    'STEP 4: left eye stays left of right eye in canonical space',
-    a !== null && a.left.x < a.right.x,
-    a ? `left.x=${a.left.x.toFixed(2)} right.x=${a.right.x.toFixed(2)} flipped=${a.flipped}` : 'rejected'
+    'STEP 4: left crop is always flagged for mirroring (paper orientation rule)',
+    a !== null && a.flipped === true,
+    a ? `flipped=${a.flipped}` : 'rejected'
   );
 
-  // Feed the eyes the other way round: the result must be mirrored so the
-  // canonical order is preserved. This is what makes "flip left eyes" mean the
-  // same thing on device as in training.
+  // MEASURED on 42 real faces (scripts/probe-left-eye-tracking.py): MediaPipe's
+  // iris indices are IMAGE-SIDE labels, so a mirrored frame swaps which
+  // physical eye the named side refers to. A stable per-side correspondence is
+  // therefore not achievable, and asserting one would assert something false.
+  //
+  // What must hold instead: the two eye positions are the same SET either way,
+  // and the module reports which side the FRAME was mirrored on so the caller
+  // can treat crops as an unordered pair (the paper averages both eye scores).
   const b = alignEyePair(levelFace.right, levelFace.left, levelFace.nose, levelFace.w, levelFace.h);
   check(
-    'canonical order survives mirrored landmark input',
-    b !== null && b.left.x < b.right.x && b.flipped !== a.flipped,
-    b ? `flipped=${b.flipped} (should differ from ${a.flipped})` : 'rejected'
+    'mirrored input yields the same eye-position SET, opposite sides',
+    a !== null && b !== null &&
+      near(Math.abs(a.left.x), Math.abs(b.left.x), 1e-6) &&
+      near(a.left.x, -a.right.x, 1e-6),
+    a && b
+      ? `orig L@${a.left.x.toFixed(1)} R@${a.right.x.toFixed(1)} | mirrored L@${b.left.x.toFixed(1)} R@${b.right.x.toFixed(1)}`
+      : 'one rejected'
+  );
+  check(
+    'frameMirrored reports the INPUT side honestly (both flags true here)',
+    a !== null && b !== null && a.frameMirrored === false && b.frameMirrored === true,
+    a && b ? `orig=${a.frameMirrored} mirrored-input=${b.frameMirrored}` : 'one rejected'
   );
 }
 

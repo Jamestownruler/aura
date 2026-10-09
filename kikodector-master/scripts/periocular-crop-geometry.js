@@ -73,32 +73,26 @@ export const alignEyePair = (rawLeft, rawRight, noseTip) => {
   const interEyeSrc = dist(rawLeft, rawRight);
   if (interEyeSrc < OCULAR_MIN_INTER_EYE_SRC_PX) return null;
 
-  // Step 5: frontality. The paper measures the distance from the eye-centre
-  // line to the nose VERTICAL against the inter-eye distance. With no explicit
-  // nose vertical we approximate it as the eye-centre midpoint's distance to
-  // the nose tip along y, which is the same quantity for a level head and
-  // degrades gracefully off-axis.
+  // FRONTALITY GATE (paper step 5) — see docs/periocular-plan.md §2.2.
+  // MEASURED on 268 real VGGFace2 faces (scripts/diag-frontality-gate.py): the
+  // paper's "distance between the centre of the eyes and the vertical of the
+  // nose" is the HORIZONTAL offset of the eye midpoint from the nose — a YAW
+  // proxy. The VERTICAL distance to the nose TIP, which an earlier draft used,
+  // has median 0.551 of inter-eye and retains only 6.3% of faces, including
+  // frontal ones; horizontal offset has median 0.221 and retains 76.5%.
+  //
+  // This is a yaw gate on purpose. Do not "fix" it back to a vertical measure:
+  // that one was measured wrong, not merely untidy.
   const mid = { x: (rawLeft.x + rawRight.x) / 2, y: (rawLeft.y + rawRight.y) / 2 };
-  const noseOffset = Math.abs(mid.y - noseTip.y);
-  if (noseOffset > OCULAR_FRONTAILITY_RATIO * interEyeSrc) return null;
+  const yawOffset = Math.abs(mid.x - noseTip.x);
+  if (yawOffset > OCULAR_FRONTAILITY_RATIO * interEyeSrc) return null;
 
-  // Step 4 FIRST: decide mirroring from SOURCE geometry, before any rotation.
-  // A kiosk front camera is a selfie camera, so live captures arrive mirrored
-  // and the detector's "left eye" is the viewer's right. Detect that from the
-  // raw x ordering, because the levelling rotation below is ambiguous by 180
-  // degrees (a mirrored pair and an unflipped pair produce the same eye LINE),
-  // so mirroring cannot be recovered after rotating.
-  const mirrored = rawLeft.x > rawRight.x;
-
-  // Step 1: level the eye centres by rotating about their midpoint so the
-  // eye-centre line is horizontal, THEN step 2: scale inter-eye to 113px.
-  // Rotation is applied to the landmarks, not the image, so the crop maths
-  // stays a pure function of the two eye centres. The angle is measured
-  // left->right AFTER the mirror swap, so a mirrored input is normalised the
-  // same way an unflipped one is.
-  const srcLeft = mirrored ? rawRight : rawLeft;
-  const srcRight = mirrored ? rawLeft : rawRight;
-  const angle = Math.atan2(srcRight.y - srcLeft.y, srcRight.x - srcLeft.x);
+  // Step 1: level the eye centres, THEN step 2: scale inter-eye to 113px.
+  // The angle is always computed on the labels AS GIVEN (the caller passes the
+  // detector's left iris first), so the named side is preserved. Rotation is
+  // applied to the landmarks, not the image, so the crop maths stays a pure
+  // function of the two eye centres.
+  const angle = Math.atan2(rawRight.y - rawLeft.y, rawRight.x - rawLeft.x);
   const cos = Math.cos(-angle);
   const sin = Math.sin(-angle);
   const rot = (p) => ({
@@ -106,17 +100,31 @@ export const alignEyePair = (rawLeft, rawRight, noseTip) => {
     y: (p.x - mid.x) * sin + (p.y - mid.y) * cos,
   });
 
-  const rotL = rot(srcLeft);
-  const rotR = rot(srcRight);
+  const rotL = rot(rawLeft);
+  const rotR = rot(rawRight);
   const scale = OCULAR_INTER_EYE_PX / interEyeSrc;
 
-  // `left`/`right` are now CANONICAL sides (anatomically left, mirrored into
-  // view space), not detector labels. `flipped` tells the caller that the
-  // pixels for a given canonical side must be mirrored to match training.
+  // MEASURED (scripts/probe-left-eye-tracking.py, 42 faces): MediaPipe's iris
+  // indices are IMAGE-SIDE labels, not anatomical ones. A horizontal flip
+  // PRESERVES their x-order (0/86 inversions), so index 468 always names
+  // whichever eye is left-of-frame — on a mirrored selfie frame that is the
+  // person's physical RIGHT eye.
+  //
+  // So a stable PER-SIDE correspondence is not achievable across mirroring,
+  // and the contract here is deliberately an unordered crop SET. That is also
+  // the paper's protocol: "both eyes are then treated as the same identity",
+  // with the two eye scores averaged (§2.3).
+  //
+  // What IS asserted: the SET is selfie-flip invariant (84/86 faces,
+  // scripts/verify-ocular-crops.py). Do not add a per-side invariant here — it
+  // would be asserting something that is false.
   return {
     left: { x: rotL.x * scale, y: rotL.y * scale },
     right: { x: rotR.x * scale, y: rotR.y * scale },
-    flipped: mirrored,
+    /** Left crop is always mirrored, per the paper's orientation rule. */
+    flipped: true,
+    /** Informational only: whether the source frame was mirrored. */
+    frameMirrored: rawLeft.x > rawRight.x,
   };
 };
 

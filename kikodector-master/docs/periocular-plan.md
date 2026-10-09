@@ -64,8 +64,40 @@ satisfy.
    fraction of face width).
 3. Crop **two 113×113 patches**, one centred on each eye.
 4. **Flip left eyes** so both eyes are one identity (221 crops/identity avg).
-5. Frontality gate: eye-centre-to-nose-vertical < **40%** of inter-eye distance.
+5. Frontality gate: **< 40% of inter-eye distance**.
 6. Reject source inter-eye distance **≪ 50 px** (upsampling artefacts).
+
+Two of these were **measured, not read literally**, and both readings differed
+from the obvious one:
+
+**Step 5 is a YAW gate, not a pitch gate.** The paper says "the distance between
+the centre of the eyes and the vertical of the nose". `scripts/diag-frontality-gate.py`
+tested four readings over 268 real VGGFace2 faces:
+
+| Reading | Median | Retained @0.4 |
+| --- | --- | --- |
+| A vertical → nose **tip** | 0.551 | **6.3%** |
+| **B horizontal → nose tip (yaw)** | **0.221** | **76.5%** |
+| C → nose vertical axis | 0.136 | 99.6% |
+| D horizontal → subnasale | 0.145 | 98.1% |
+
+An earlier draft used A and rejected **87%** of faces, including frontal ones.
+B is a yaw proxy and is the reading consistent with the paper's ~30% retention.
+C/D gate almost nothing. **B is implemented.** B at 76.5% is looser than the
+paper's ~30% — expected, since VGG2 is already loosely cropped and largely
+frontal. Do not tighten it to hit a retention number.
+
+**Step 4 makes the contract an unordered SET.** Measured on 42 real faces
+(`scripts/probe-left-eye-tracking.py`): MediaPipe's iris indices are **image-side**
+labels — a horizontal flip *preserves* their x-order (0/86 inversions), so index
+468 always names whichever eye is left-of-frame, which on a mirrored selfie frame
+is the physical right eye. A stable **per-side** correspondence is therefore not
+achievable, and asserting one asserts something false.
+
+What is asserted instead: the crop **set** is selfie-flip invariant — **84/86
+faces**, median |diff| 6.8. That matches the paper's own protocol ("both eyes
+are then treated as the same identity", scores averaged). Treat the two crops as
+a pair; do not rely on which is "left".
 
 **Input**: 113×113, achieved by changing the first conv stride **2 → 1** so
 ImageNet weights load unchanged.
@@ -130,14 +162,15 @@ condition, where the subject places their eyes in an on-screen region. The
 
 ## 4. Open blockers (decide before the images arrive)
 
-1. **Training data.** VGGFace2 — which this recipe trains on — is **no longer
-   downloadable from Oxford**: "The download links for VGGFace2 are no longer
-   available from this website." Mirrors exist (Academic Torrents ~40GB,
-   HuggingFace variants) but that is a licence review plus a large download.
-   UFPR-Periocular (the eval set) is **not** freely available either.
-   The 29-student images are for *validation*, not training a backbone from
-   scratch — a handful of children will not train a CNN.
-   **Decision needed: which labelled identity dataset do we fine-tune on?**
+1. **Training data — RESOLVED, licence decision still open.** Oxford's VGGFace2
+   links are dead, but HuggingFace hosts ungated mirrors that need no account.
+   Chosen: `chronopt-research/cropped-vggface2-224`, already face-cropped,
+   sharded so a subset suffices. Shard 0 downloaded (459.9 MB, 215 identities).
+   Grab more shards only if the offline numbers justify it.
+   **Open:** the corpus is **non-commercial / research only**. Fine for a school
+   project; a wall if this ever ships. Worth a group decision, not mine.
+   UFPR-Periocular (the paper's eval set) is not freely available — we will
+   validate on our own students instead.
 2. **No GPU on this machine** (`torch 2.13.0+cpu`, `cuda False`). Full VGG2
    training is not happening here. Fine-tuning a pretrained backbone on a
    subset is feasible but slow — plan for hours, not minutes, and confirm
@@ -161,10 +194,24 @@ On device: `react-native-fast-tflite`, already used by FaceNet and PalmNet.
 
 **Done (no images needed):**
 - [x] Crop geometry implemented and pinned — `scripts/periocular-crop-geometry.js`
-- [x] Geometry regression test, 15/15 — `scripts/periocular-crop-geometry.test.js`
+- [x] Geometry regression test, 17/17 — `scripts/periocular-crop-geometry.test.js`
+- [x] **Training data sourced**: VGGFace2 shard 0, 459.9 MB,
+      `data-external/vggface2/` (gitignored). 78,472 rows, **215 identities**,
+      ~365 images each, all 224×224, 25/25 decode. Verified by
+      `scripts/verify-vggface2-shard.py`. NOT committed — the mirrors are
+      non-commercial and the files are 480 MB/shard.
+- [x] **Crop pipeline on real images**: `scripts/build-ocular-crops.py`
+      (FaceMesh → pinned geometry → two 113×113 crops). 148/200 faces crop
+      successfully.
+- [x] **Real-image crop assertions**, 4/4 — `scripts/verify-ocular-crops.py`:
+      shape, analytic centring, empirical centring, selfie-mirror invariance.
+- [x] **Trainer/device parity** — `scripts/check-ocular-parity.py` drives the JS
+      module (the device contract) over 44 real landmark sets and compares to
+      the Python trainer: worst coordinate mismatch **1.4e-14 px**, flags 0/44
+      mismatched. This is the check whose absence produced the palm crop bug.
 
-**Blocked on a decision (§4.1):**
-- [ ] Choose training data + confirm GPU availability
+**Blocked:**
+- [ ] Confirm GPU availability (no CUDA on this box: `torch 2.13.0+cpu`)
 - [ ] Fine-tune MobileNetv2 (ImageNet init, 113×113, stride 2→1, CE)
 - [ ] Export to TFLite; measure CPU latency and model size
 - [ ] Offline validation harness, same discipline as `scripts/palm-fix-parity.py`:
