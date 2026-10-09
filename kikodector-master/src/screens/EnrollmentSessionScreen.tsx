@@ -1,4 +1,3 @@
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CircleDot, FileSpreadsheet, Hand, Lock, ScanFace, Search, UserPlus } from 'lucide-react-native';
 import { Alert, Platform, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -17,11 +16,15 @@ import { BIOMETRIC_THRESHOLDS } from '../config/biometricThresholds';
 import { findBestFaceMatch } from '../features/biometrics/face/faceMatcher';
 import { findBestPalmMatch } from '../features/biometrics/palm/palmMatcher';
 import { getFaceNetService } from '../features/biometrics/face/faceNetService';
+import { assessLivenessBurst } from '../features/biometrics/face/blinkLiveness';
+import type { LivenessChallenge } from '../features/biometrics/face/blinkLiveness';
+import { getPalmRidgeService } from '../features/biometrics/palm/palmRidgeService';
+import { bytesToBase64 } from '../features/biometrics/palm/palmRidge';
 import { generatePlaceholderLrn, normalizeName, parseEclassRecord } from '../services/rosterImport';
 import { detectFacesInImage } from '../utils/faceDetectionBridge';
 import { evaluateFaceGoldilocks } from '../utils/faceGoldilocks';
 import { toFileUri } from '../utils/fileUri';
-import { analyzePalmImage } from '../utils/palmRecognitionBridge';
+import { analyzePalmImage, deleteRoiFile, resetPalmQualityStreak } from '../utils/palmRecognitionBridge';
 import { playVoice } from '../utils/voice';
 import type { EclassMeta, ParsedStudent } from '../services/rosterImport';
 import { getInitials, getAvatarPalette } from '../utils/avatarUtils';
@@ -36,6 +39,17 @@ interface EnrollmentSessionScreenProps {
   onLock: () => void;
   onExit: () => void;
 }
+
+/**
+ * B8 (docs/bugfix-round-2.md): enrollment is the PERMANENT side — a template
+ * minted from a photo, or by a third party under someone else's name, passes
+ * every future check-in's liveness forever, because at check-in a live person
+ * genuinely is present. So enrollment runs the SAME randomized dual challenge
+ * as check-in (aura-v1_5.md). Bars are the live check-in bars (blinkLiveness.ts)
+ * — no new calibration surface. Rollback: flip to false; the capture then
+ * behaves exactly as before this change.
+ */
+const ENROLL_LIVENESS_ENABLED = true;
 
 interface SessionStudent extends EnrollmentStateRow {
   initials: string;
@@ -98,7 +112,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
     }
     const provided = addLrn.trim();
     if (provided && !/^\d{12}$/.test(provided)) {
-      Alert.alert('LRN looks wrong', 'LRNs are 12 digits — leave the field empty to auto-generate one.');
+      Alert.alert('LRN looks wrong', 'LRNs are 12 digits. Leave the field empty to auto-generate one.');
       return;
     }
     const key = normalizeName(trimmed);
@@ -293,6 +307,24 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
     );
   }, [students, query]);
 
+  // B9 (docs/bugfix-round-2.md): recapture commits via upsert, so a stray tap on
+  // a completed row used to replace both saved templates with no confirmation
+  // and no way back. Confirm only when there is something to lose.
+  const openCapture = useCallback((student: SessionStudent) => {
+    if (!(student.hasFace && student.hasPalm)) {
+      setCaptureFor(student.lrn);
+      return;
+    }
+    Alert.alert(
+      `Recapture ${student.name}?`,
+      'This replaces the saved face and palm templates with new captures. The old ones cannot be recovered.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Recapture', onPress: () => setCaptureFor(student.lrn) },
+      ]
+    );
+  }, []);
+
   return (
     <SafeAreaView edges={['bottom', 'left', 'right']} style={styles.screen}>
       <View style={styles.header}>
@@ -304,12 +336,12 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <Animated.View entering={FadeInDown.delay(0).duration(240)} style={styles.progressCard}>
+        <View style={styles.progressCard}>
           <Text style={styles.progressCount}>
             {enrolledCount} of {students.length} enrolled
           </Text>
           <Text style={styles.progressDetail}>
-            {doneCount} with both face and palm · {enrolledCount - doneCount} partial
+            {doneCount} with face and palm, {enrolledCount - doneCount} partial.
           </Text>
           {students.length > 0 && (
             <View style={styles.progressTrack}>
@@ -317,7 +349,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
               <View style={{ flex: Math.max(students.length - enrolledCount, 1) }} />
             </View>
           )}
-        </Animated.View>
+        </View>
 
         <Tactile
           onPress={() => { haptic.select(); pickAndParse(); }}
@@ -346,12 +378,11 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
           </View>
           <View style={styles.importCopy}>
             <Text style={styles.importTitle}>Add learner</Text>
-            <Text style={styles.importSubtitle}>Type a name — for stragglers the ECR missed</Text>
+            <Text style={styles.importSubtitle}>Type a name. For stragglers the ECR missed.</Text>
           </View>
         </Tactile>
 
         {loaded && nextStudent && (
-          <Animated.View entering={FadeIn.delay(80)}>
             <Tactile
               onPress={() => { haptic.select(); setCaptureFor(nextStudent.lrn); }}
               style={styles.nextCard}
@@ -374,7 +405,6 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
                 <CircleDot size={20} color={colors.primary} />
               </View>
             </Tactile>
-          </Animated.View>
         )}
 
         {students.length > 20 && (
@@ -400,26 +430,26 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
               <View style={styles.emptyState}>
                 <Text style={styles.emptyText}>
                   {students.length === 0
-                    ? 'No students in this class yet — import the roster first.'
+                    ? 'No students in this class yet. Import the roster first.'
                     : 'No student matches that search.'}
                 </Text>
               </View>
             )}
-            {filtered.map((student, index) => {
+            {filtered.map((student) => {
               const done = student.hasFace && student.hasPalm;
               const partial = student.hasFace || student.hasPalm;
               return (
                 <Tactile
                   key={student.lrn}
-                  onPress={() => { haptic.select(); setCaptureFor(student.lrn); }}
+                  onPress={() => { haptic.select(); openCapture(student); }}
                   style={[
                     styles.studentRow,
                     done ? styles.rowDone : styles.rowPending,
                   ]}
-                  accessibilityLabel={`Enroll ${student.name}${done ? ' — complete' : partial ? ' — partial' : ''}`}
+                  accessibilityLabel={`Enroll ${student.name}${done ? ', complete' : partial ? ', partial' : ''}`}
                   accessibilityRole="button"
                 >
-                  <Animated.View entering={FadeInDown.delay(Math.min(index * 25, 250)).duration(200)} style={styles.rowInner}>
+                  <View style={styles.rowInner}>
                     <Avatar student={{ name: student.name, id: student.lrn, initials: student.initials, avatar: student.avatar, avatarText: student.avatarText, gender: student.gender }} small />
                     <View style={styles.studentCopy}>
                       <Text numberOfLines={1} style={[styles.studentName, done && styles.studentNameDone]}>{student.name}</Text>
@@ -429,7 +459,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
                       <StateChip icon="face" on={student.hasFace} label="Face" />
                       <StateChip icon="palm" on={student.hasPalm} label="Palm" />
                     </View>
-                  </Animated.View>
+                  </View>
                 </Tactile>
               );
             })}
@@ -469,7 +499,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: EnrollmentS
               style={styles.fieldInput}
               value={addLrn}
               onChangeText={setAddLrn}
-              placeholder="12 digits — leave empty to auto-generate"
+              placeholder="12 digits. Leave empty to auto-generate."
               placeholderTextColor={colors.textSecondary}
               keyboardType="number-pad"
               maxLength={12}
@@ -612,19 +642,19 @@ function ImportPreviewOverlay({
 
         <Text style={styles.previewCount}>
           {preview.students.length > 0
-            ? `${preview.students.length} learners · ${maleCount} M / ${femaleCount} F`
+            ? `${preview.students.length} learners, ${maleCount} M / ${femaleCount} F`
             : 'No learner names yet'}
         </Text>
 
         {preview.students.length > 0 && adoptedCount > 0 && (
-          <Text style={styles.previewMeta}>{adoptedCount} already enrolled — their records will be kept.</Text>
+          <Text style={styles.previewMeta}>{adoptedCount} already enrolled. Their records will be kept.</Text>
         )}
         {preview.warnings.map((warning) => (
           <Text key={warning} style={styles.previewWarn}>{warning}</Text>
         ))}
         {preview.students.length === 0 && (
           <Text style={styles.previewWarn}>
-            This template is empty — fill the MALE/FEMALE names in the INPUT DATA sheet first.
+            This template is empty. Fill the MALE/FEMALE names in the INPUT DATA sheet first.
           </Text>
         )}
 
@@ -722,6 +752,10 @@ function EnrollmentCaptureScreen({
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    // B4 (docs/bugfix-round-2.md): scope the module-level quality streak to
+    // this enrollment session, so a check-in reject can't soften this capture
+    // (and vice versa).
+    resetPalmQualityStreak();
     if (!hasPermission) requestPermission();
   }, [hasPermission, requestPermission]);
 
@@ -734,6 +768,10 @@ function EnrollmentCaptureScreen({
 
     setBusy(true);
     setMessage(stage === 'face' ? 'Checking face…' : 'Scanning palm…');
+    // B2: declared OUTSIDE the try on purpose — a `let` inside a try block is
+    // invisible to that block's own catch/finally clauses (this exact mistake
+    // is why the first tsc run failed on line 908).
+    let palmRoiUri: string | undefined;
     try {
       const photoFile = await photoOutput.capturePhotoToFile(
         { enableShutterSound: false },
@@ -749,12 +787,61 @@ function EnrollmentCaptureScreen({
           if (stage === 'face') {
             const detection = await detectFacesInImage(photoPath);
             if (!detection.success || !detection.faces || detection.faces.length === 0) {
-              throw new Error('No face found — hold the phone at eye level and try again.');
+              throw new Error('No face found. Hold the phone at eye level and try again.');
             }
             const gate = evaluateFaceGoldilocks(detection.faces);
             if (!gate.ok) {
               throw new Error(`${gate.message} Then tap capture again.`);
             }
+
+            // B8 (docs/bugfix-round-2.md): enrollment liveness — the same
+            // randomized dual challenge as check-in (aura-v1_5.md). Fail-OPEN
+            // when probes are unavailable (infrastructure must never lock a
+            // student out); fail-CLOSED when probes ran and saw no motion.
+            // Burst frames are deleted immediately after each attempt.
+            if (ENROLL_LIVENESS_ENABLED) {
+              const livenessUris = [photoPath];
+              let livenessAvailable = false;
+              let livenessPassed = false;
+              const firstChallenge: LivenessChallenge = Math.random() < 0.5 ? 'blink' : 'mouth';
+              for (let attempt = 0; attempt < 2 && !livenessPassed; attempt++) {
+                const challenge: LivenessChallenge =
+                  attempt === 0 ? firstChallenge : firstChallenge === 'blink' ? 'mouth' : 'blink';
+                try {
+                  setMessage(
+                    attempt === 1
+                      ? 'Almost. Once more.'
+                      : challenge === 'mouth'
+                        ? 'Open your mouth wide…'
+                        : 'Look at the camera and blink…'
+                  );
+                  for (let k = 0; k < 4; k++) {
+                    await new Promise((r) => setTimeout(r, 400));
+                    const burstFile = await photoOutput.capturePhotoToFile(
+                      { enableShutterSound: false },
+                      {}
+                    );
+                    livenessUris.push(burstFile.filePath);
+                  }
+                  const burst = await assessLivenessBurst(livenessUris, challenge);
+                  livenessPassed = burst.blinked;
+                  livenessAvailable = livenessAvailable || burst.available;
+                  console.log(
+                    `ENROLL LIVENESS: challenge=${challenge} attempt=${attempt + 1} ` +
+                      `passed=${burst.blinked} scores=[${burst.blinkScores.map((v) => v.toFixed(2)).join(',')}]`
+                  );
+                } catch (livenessError) {
+                  console.warn('ENROLL LIVENESS: probe error — proceeding', livenessError);
+                }
+              }
+              for (const uri of livenessUris.slice(1)) {
+                FileSystem.deleteAsync(toFileUri(uri), { idempotent: true }).catch(() => {});
+              }
+              if (livenessAvailable && !livenessPassed) {
+                throw new Error('Liveness check failed. Follow the prompt, then tap capture again.');
+              }
+            }
+
             await getFaceNetService().initializeWithRetry(2);
             const embedded = await getFaceNetService().extractCroppedFaceEmbeddingFromFile(
               photoPath,
@@ -763,7 +850,7 @@ function EnrollmentCaptureScreen({
               detection.imageHeight!
             );
             if (!embedded.success || embedded.embedding.length === 0) {
-              throw new Error(embedded.error ?? 'Face scan failed — try again in better light.');
+              throw new Error(embedded.error ?? 'Face scan failed. Try again in better light.');
             }
 
             // Device-wide collision: one face cannot belong to two students,
@@ -778,26 +865,42 @@ function EnrollmentCaptureScreen({
 
           const palm = await analyzePalmImage(photoPath);
           if (!palm.success || !palm.embedding || palm.embedding.length === 0) {
-            throw new Error(palm.error ?? 'Palm scan failed — place the hand flat over the guide.');
+            throw new Error(palm.error ?? 'Palm scan failed. Place the hand flat over the guide.');
           }
+          palmRoiUri = palm.roiUri;
           const candidates = await enrollmentService.getMatcherCandidates();
           const collision = findBestPalmMatch(palm.embedding, candidates, BIOMETRIC_THRESHOLDS.PALM_COLLISION);
           if (collision.matched && collision.student && collision.student.id !== lrn) {
             throw new Error('This palm is already enrolled as another student. Check the selected name, then try again.');
           }
-          return { kind: 'palm' as const, embedding: palm.embedding };
+          // B1 (docs/bugfix-round-2.md): the ridge/CompCode reference comes from
+          // the SAME 160x160 ROI the embedding just consumed (one native decode,
+          // two consumers). Without this, `claimed.ridgeCode` could only come
+          // from the bundled asset JSON, so fusion silently skipped for every
+          // learner enrolled on the device. Any failure → undefined = plain 1.7.
+          let ridgeCode: string | undefined;
+          if (palmRoiUri) {
+            const code = await getPalmRidgeService().extractRidgeCodeFromFile(palmRoiUri);
+            ridgeCode = code ? bytesToBase64(code) : undefined;
+            console.log(
+              `ENROLL RIDGE: ${ridgeCode ? 'code captured' : 'unavailable — fusion will skip'}`
+            );
+          }
+          return { kind: 'palm' as const, embedding: palm.embedding, ridgeCode };
         } finally {
           disposePhoto();
         }
       })();
 
       // Commit immediately — merge semantics keep the other biometric safe.
+      // B1: the ridge code rides along with the palm template it was extracted
+      // from, so the stored pair always comes from the same capture.
       await enrollmentService.saveEnrollment(lrn, {
         name: studentName,
         section,
         ...(result.kind === 'face'
           ? { faceEmbedding: result.embedding }
-          : { palmTemplate: result.embedding }),
+          : { palmTemplate: result.embedding, ridgeCode: result.ridgeCode }),
       });
       haptic.success();
       playVoice('export_done');
@@ -812,8 +915,11 @@ function EnrollmentCaptureScreen({
     } catch (err) {
       haptic.error();
       console.error('Enrollment capture failed:', err);
-      setMessage(err instanceof Error ? err.message : 'Capture failed — try again.');
+      setMessage(err instanceof Error ? err.message : 'Capture failed. Try again.');
     } finally {
+      // B2: the ROI file is ours to clean up on every exit path (the bridge
+      // only deletes it itself on its own failure paths).
+      deleteRoiFile(palmRoiUri);
       setBusy(false);
     }
   };
@@ -823,7 +929,7 @@ function EnrollmentCaptureScreen({
       <View style={styles.captureCard}>
         <Text style={styles.captureTitle} numberOfLines={1}>{studentName}</Text>
         <Text style={styles.captureStageLabel}>
-          {stage === 'face' ? '1 · Face' : '2 · Palm'}
+          {stage === 'face' ? '1. Face' : '2. Palm'}
         </Text>
 
         {Platform.OS !== 'web' && hasPermission && device ? (

@@ -28,17 +28,17 @@ export function Hero({ mode, late, onSettingsPress, onSwitchClass, className }: 
             <button type="button" className="class-chip" onClick={onSwitchClass}
               aria-label={`Switch class (current: ${className ?? ''})`}>
               {className ? <span className="class-chip-text">{className}</span> : null}
-              <ArrowLeftRight size={13} strokeWidth={2.4} />
+              <ArrowLeftRight size={13} strokeWidth={2.0} />
             </button>
           )}
         </div>
         <div className="hero-actions">
           <button type="button" className="hero-round" onClick={toggleTheme}
             aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
-            {themeMode === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
+            {themeMode === 'dark' ? <Sun size={19} strokeWidth={1.75} /> : <Moon size={19} strokeWidth={1.75} />}
           </button>
           <button type="button" className="hero-round" onClick={onSettingsPress} aria-label="Settings">
-            <Settings size={19} />
+            <Settings size={19} strokeWidth={1.75} />
           </button>
         </div>
       </div>
@@ -76,7 +76,7 @@ export function ProgressClock({ mode, late }: { mode: Mode; late: boolean }) {
         style={{ opacity: 0.28 + progress * 0.72 }}
       />
       <div className="clock-content">
-        <Clock3 size={14} strokeWidth={2} />
+        <Clock3 size={14} strokeWidth={1.75} />
         <div className="clock-word">CLOCK</div>
         <div className="clock-time">{time}</div>
         <div className={`clock-cutoff ${late ? 'late' : ''}`}>{late ? 'Absent' : cutoff}</div>

@@ -19,6 +19,7 @@ export interface AppSettings {
   themeMode?: ThemeMode; // light/dark appearance — default 'light'
   layoutMode?: 'phone' | 'tablet'; // GUI adaptation for tablet aspect ratios — default 'phone'
   lastSection?: string; // last class id used — pre-highlights Class Select, never skips it
+  welcomeShown?: boolean; // first-touch onboarding seen — skip Welcome on relaunch
 }
 
 const SETTINGS_KEY = 'app_settings';

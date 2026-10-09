@@ -26,7 +26,7 @@ import { evaluateFaceGoldilocks } from '../utils/faceGoldilocks';
 import { assessLivenessBurst } from '../features/biometrics/face/blinkLiveness';
 import type { LivenessChallenge } from '../features/biometrics/face/blinkLiveness';
 import * as Speech from 'expo-speech';
-import { analyzePalmImage, deleteRoiFile } from '../utils/palmRecognitionBridge';
+import { analyzePalmImage, deleteRoiFile, resetPalmQualityStreak } from '../utils/palmRecognitionBridge';
 import { haptic } from '../utils/haptics';
 import { playVoice } from '../utils/voice';
 import type { VoiceClip } from '../utils/voice';
@@ -125,7 +125,7 @@ export function CaptureScreen({
     return () => clearTimeout(t);
   }, [isCapturing, isProcessing]);
   const [recognitionStatus, setRecognitionStatus] = useState<string>(
-    biometric === 'palm' ? 'No palm detected — show your palm over the guide' : ''
+    biometric === 'palm' ? 'No palm yet. Show your palm over the guide.' : ''
   );
   const [candidates, setCandidates] = useState<LocalStudent[]>(() => getLocalStudents());
 
@@ -137,6 +137,10 @@ export function CaptureScreen({
 
   // Request camera permission once on mount.
   useEffect(() => {
+    // B4 (docs/bugfix-round-2.md): the quality streak is module state — scope
+    // it to this capture session so an enrollment reject can't soften this
+    // student's first check-in attempt.
+    resetPalmQualityStreak();
     if (!hasPermission) {
       // Kiosk behavior: prompt on entry, before any student reaches the camera.
       requestPermission();
@@ -196,19 +200,22 @@ export function CaptureScreen({
     onStatusChange: (s) => {
       console.log(`LIVE status=${s} biometric=${biometric}`);
       const msg =
-        s === 2 ? 'Locked — capturing...'
+        s === 2 ? 'Locked. Capturing now.'
         : s === 1
-        ? (biometric === 'face' ? 'Hold still...' : 'Hold your hand steady...')
-        : (biometric === 'face' ? 'No face detected — look at the camera' : 'No palm detected — show your palm over the guide');
+        ? (biometric === 'face' ? 'Hold still.' : 'Hold your hand steady.')
+        : (biometric === 'face' ? 'No face yet. Look at the camera.' : 'No palm yet. Show your palm over the guide.');
       setRecognitionStatus(msg);
     },
   });
 
   // Kiosk lock meter: determinate fill from the tracker's lock progress.
-  // (The % string is cast for Reanimated 4's stricter style types — RN
-  // layout accepts percentage widths at runtime.)
+  // GPU-property animation (vercel-react-native-skills → animation-gpu-properties):
+  // scaleX on a full-width fill instead of animating `width`, which forced a
+  // layout pass on every progress frame while the camera preview was live.
+  // transformOrigin keeps the growth anchored to the left edge.
   const lockMeterStyle = useAnimatedStyle<ViewStyle>(() => ({
-    width: `${Math.round(Math.min(Math.max(live.progress.value, 0), 1) * 100)}%` as unknown as ViewStyle['width'],
+    transform: [{ scaleX: Math.min(Math.max(live.progress.value, 0), 1) }],
+    transformOrigin: 'left',
   }));
 
   // Memoized: index re-renders every second (clock) and recreates this
@@ -268,6 +275,7 @@ export function CaptureScreen({
             const claimed = candidates.find((c) => c.lrn === selectedLrn);
             if (!claimed || !enrollmentService.hasTemplate(claimed, 'face')) {
               console.warn(`No face template for ${student.name}; requesting manual check-in`);
+              setRecognitionStatus('No face template. Recording manual attendance.');
               disposePhoto(true);
               onLog(photoPath, { matched: false, confidence: 0, student: null, templateAvailable: false });
               return;
@@ -282,7 +290,7 @@ export function CaptureScreen({
             setRecognitionStatus('Checking face position...');
             const detection = await detectFacesInImage(photoPath);
             if (!detection.success || !detection.faces) {
-              setRecognitionStatus(detection.error ?? 'Face detection failed — try again.');
+              setRecognitionStatus(detection.error ?? 'Face detection failed. Try again.');
               disposePhoto();
               return;
             }
@@ -326,14 +334,14 @@ export function CaptureScreen({
               try {
                 if (challenge === 'mouth') {
                   setRecognitionStatus(
-                    attempt === 0 ? 'Look at the camera and open your mouth wide...' : 'Almost — open your mouth wide'
+                    attempt === 0 ? 'Look at the camera and open your mouth wide...' : 'Almost. Open your mouth wide.'
                   );
                   Speech.speak('Open your mouth wide');
                 } else if (attempt === 0) {
                   setRecognitionStatus('Look at the camera and blink...');
                   Speech.speak('Please blink');
                 } else {
-                  setRecognitionStatus('Almost — blink now');
+                  setRecognitionStatus('Almost. Blink now.');
                   Speech.speak('Blink now');
                 }
                 // v1.5: 4 frames/attempt (was 6) — the mouth challenge is a
@@ -362,7 +370,7 @@ export function CaptureScreen({
               }
             }
             if (livenessAvailable && !blinked) {
-              setRecognitionStatus('Liveness check failed — follow the prompt and hold still');
+              setRecognitionStatus('Liveness check failed. Follow the prompt and hold still.');
               console.warn('FACE LIVENESS: FAIL after 2 attempts — suspected print/screen');
               disposePhoto();
               live.reset();
@@ -416,14 +424,19 @@ export function CaptureScreen({
               onLog(photoPath, {
                 matched: passed,
                 confidence: selfScore,
-                student: passed ? claimedAsStudent(claimed) : galleryBest.student,
+                // B3 (docs/bugfix-round-2.md / fix-plan.md P0.1): a REJECT must
+                // never carry a name. The palm branch already passes null here;
+                // the face branch used to attach galleryBest.student — the same
+                // "wrong-person record" shape P0.1 fixed for palm. Who it
+                // thought it was stays in the logcat line above.
+                student: passed ? claimedAsStudent(claimed) : null,
                 templateAvailable: true
               });
 
               setRecognitionStatus(
                 passed
-                  ? `Matched — you're checked in`
-                  : `No match — try again in good light`
+                  ? `Matched. You are checked in.`
+                  : `No match. Try again in good light.`
               );
             } else {
               console.error('Face embedding extraction failed:', embeddingResult.error);
@@ -448,6 +461,7 @@ export function CaptureScreen({
             const claimed = candidates.find((c) => c.lrn === selectedLrn);
             if (!claimed || !enrollmentService.hasTemplate(claimed, 'palm')) {
               console.warn(`No palm template for ${student.name}; requesting manual check-in`);
+              setRecognitionStatus('No palm template. Recording manual attendance.');
               disposePhoto(true);
               onLog(photoPath, { matched: false, confidence: 0, student: null, templateAvailable: false });
               return;
@@ -460,7 +474,7 @@ export function CaptureScreen({
               // Quality gate: guidance, not rejection. Stay on camera.
               const msg = palmResult.error?.startsWith('quality:')
                 ? palmResult.error.replace(/^quality:\s*/, '')
-                : 'No palm detected — show your palm over the guide';
+                : 'No palm yet. Show your palm over the guide.';
               console.warn('Palm capture needs retry:', palmResult.error);
               playVoice('no_palm');
               setRecognitionStatus(msg);
@@ -508,7 +522,7 @@ export function CaptureScreen({
                   templateAvailable: true,
                   verdict: 'not_enrolled',
                 });
-                setRecognitionStatus('Not recognized — this palm is not enrolled');
+                setRecognitionStatus('Not recognized. This palm is not enrolled.');
                 return;
               }
 
@@ -566,7 +580,7 @@ export function CaptureScreen({
                     templateAvailable: true
                   });
                   setRecognitionStatus(
-                    `Matched — you're checked in`
+                    `Matched. You are checked in.`
                   );
                   return;
                 }
@@ -577,7 +591,7 @@ export function CaptureScreen({
                     palmRidgeRejectRef.current = true;
                     palmRetryRef.current = true;
                     console.warn('PALM RIDGE-REJECT strike 1 — retrying once');
-                    setRecognitionStatus('Hold still — verifying again...');
+                    setRecognitionStatus('Hold still. Verifying again.');
                     deleteRoiFile(palmResult.roiUri);
                     disposePhoto();
                     live.reset();
@@ -594,7 +608,7 @@ export function CaptureScreen({
                     templateAvailable: true,
                     verdict: 'not_enrolled',
                   });
-                  setRecognitionStatus('Not recognized — this palm is not enrolled');
+                  setRecognitionStatus('Not recognized. This palm is not enrolled.');
                   return;
                 }
                 if (!palmRetryRef.current) {
@@ -602,7 +616,7 @@ export function CaptureScreen({
                   // second chance instead of an instant rejection.
                   palmRetryRef.current = true;
                   console.log(`PALM borderline (${selfScore.toFixed(3)}); retrying once...`);
-                   setRecognitionStatus(`Close — hold still, retrying...`);
+                   setRecognitionStatus(`Close. Hold still, retrying.`);
                   deleteRoiFile(palmResult.roiUri);
                   disposePhoto();
                   live.reset();
@@ -626,22 +640,22 @@ export function CaptureScreen({
 
               setRecognitionStatus(
                 passed
-                  ? `Matched — you're checked in`
-                  : `No match — try again in good light`
+                  ? `Matched. You are checked in.`
+                  : `No match. Try again in good light.`
               );
             } else {
               // Stay on the camera screen — a blank wall is "no palm", not
               // an identity rejection ("we couldn't recognize you").
               console.warn('Palm not detected in capture:', palmResult.error);
               playVoice('no_palm');
-              setRecognitionStatus('No palm detected — show your palm over the guide');
+              setRecognitionStatus('No palm yet. Show your palm over the guide.');
               disposePhoto();
               live.reset();
             }
           } catch (error) {
             console.error('Palm recognition error:', error);
             playVoice('no_palm');
-            setRecognitionStatus('No palm detected — show your palm over the guide');
+            setRecognitionStatus('No palm yet. Show your palm over the guide.');
             disposePhoto();
             live.reset();
           } finally {
@@ -790,7 +804,7 @@ export function CaptureScreen({
       {Platform.OS !== 'web' && device ? (
         showManualCapture || KIOSK_MANUAL_ALWAYS ? (
           <>
-            <Text style={styles.autoHint}>Auto-capture is taking a while — try manual, or find better light.</Text>
+            <Text style={styles.autoHint}>Auto-capture is taking a while. Try manual, or find better light.</Text>
             <Pressable
               onPress={handleCapture}
               style={[styles.logButton, { backgroundColor: button }, (isCapturing || isProcessing) ? styles.disabled : null]}
@@ -804,7 +818,7 @@ export function CaptureScreen({
             </Pressable>
           </>
         ) : (
-          <Text style={styles.autoHint}>Hold steady — capture is automatic when the guide locks.</Text>
+          <Text style={styles.autoHint}>Hold steady. Capture is automatic when the guide locks.</Text>
         )
       ) : (
         <Pressable onPress={onBack} style={styles.logButton}>
@@ -913,6 +927,7 @@ const makeStyles = (c: AppPalette) => StyleSheet.create({
   },
   lockMeterFill: {
     height: '100%',
+    width: '100%',
     borderRadius: 2,
     backgroundColor: c.primary,
   },

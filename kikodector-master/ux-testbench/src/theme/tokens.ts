@@ -41,8 +41,21 @@ export function demoThresholdsDirty(faceMatch: number, palmMatch: number): boole
   );
 }
 
+/**
+ * Type scale (sans throughout, no serif on kiosk):
+ * display 34/800/1.05/tight (Welcome AuRA only),
+ * headline 28-30/800/1.08/tight (one per screen max),
+ * title 20-22/700/1.15/slight tight (cards, dialogs),
+ * body 15-17/400-500/1.5/neutral, footnote 13/500/1.4,
+ * caps label 11/700/1.3/wide, uppercase only inside eyebrow budget.
+ * Line length under 80 chars. Body never takes negative tracking.
+ */
 export const Motion = {
   pressScale: 0.97,
+  /** Pointer-down highlight lands within this budget (apple-design). */
+  pressMs: 100,
+  /** Screen switch cross-fade ceiling. No slides, no stagger. */
+  screenFadeMs: 150,
   staggerMs: 30,
 } as const;
 

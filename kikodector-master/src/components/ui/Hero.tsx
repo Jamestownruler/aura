@@ -41,7 +41,7 @@ export function Hero({ mode, late, onSettingsPress, onSwitchClass, className }: 
               style={({ pressed }) => [styles.classChip, pressed && styles.classChipPressed]}
             >
               {className ? <Text style={styles.classChipText} numberOfLines={1}>{className}</Text> : null}
-              <ArrowLeftRight size={13} color="#FFFFFF" strokeWidth={2.4}/>
+              <ArrowLeftRight size={13} color="#FFFFFF" strokeWidth={2.0}/>
             </Pressable>
           )}
         </View>
@@ -53,11 +53,11 @@ export function Hero({ mode, late, onSettingsPress, onSwitchClass, className }: 
             style={({ pressed }) => [styles.roundButton, pressed && styles.roundButtonPressed]}
           >
             {themeMode === 'dark'
-              ? <Sun size={19} color="#FFFFFF"/>
-              : <Moon size={19} color="#FFFFFF"/>}
+              ? <Sun size={19} color="#FFFFFF" strokeWidth={1.75}/>
+              : <Moon size={19} color="#FFFFFF" strokeWidth={1.75}/>}
           </Pressable>
           <Pressable accessibilityLabel="Settings" onPress={onSettingsPress} style={({ pressed }) => [styles.roundButton, pressed && styles.roundButtonPressed]}>
-            <Settings size={19} color="#FFFFFF"/>
+            <Settings size={19} color="#FFFFFF" strokeWidth={1.75}/>
           </Pressable>
         </View>
       </View>

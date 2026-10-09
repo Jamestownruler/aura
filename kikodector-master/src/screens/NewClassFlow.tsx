@@ -1,4 +1,3 @@
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useEffect, useMemo, useState } from 'react';
 import { FileSpreadsheet } from 'lucide-react-native';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -29,6 +28,7 @@ interface NewClassFlowProps {
  * editable name. A name that matches an existing class merges into it
  * (learners adopt their enrolled identity); otherwise a new class is created.
  * The batch pick (AM/PM) drives the clock hint and the default deadline.
+ * No entrance stagger. Motion on this screen: press only.
  */
 export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
   const colors = useAppColors();
@@ -42,6 +42,14 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
   const [period, setPeriod] = useState<BatchPeriod>('am');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Single pass over parsed rows (was two filter passes).
+  let male = 0;
+  let female = 0;
+  for (const s of students) {
+    if (s.gender === 'M') male += 1;
+    else female += 1;
+  }
 
   const handleFile = async () => {
     if (busy) return;
@@ -152,6 +160,10 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
     };
   }, [name]);
 
+  // fileName is kept for parity with the bench flow (import-first pipeline);
+  // the review header names the class, not the file.
+  void fileName;
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -168,13 +180,12 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
 
       {step === 'import' ? (
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <Animated.View entering={FadeInDown.delay(0).duration(240)} style={styles.intro}>
-            <Text style={styles.eyebrow}>CLASS SETUP</Text>
+          <View style={styles.intro}>
             <Text style={styles.headline}>Import the class list.</Text>
             <Text style={styles.subhead}>
-              Open your DepEd E-Class Record — it names the class and lists the learners.
+              Open the E-Class Record. The file names the class and lists the learners.
             </Text>
-          </Animated.View>
+          </View>
 
           <Tactile
             onPress={handleFile}
@@ -185,7 +196,7 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
           >
             <View style={styles.importHeroInner}>
               <View style={styles.importHeroIcon}>
-                <FileSpreadsheet size={26} color={colors.primary} />
+                <FileSpreadsheet size={26} color={colors.primary} strokeWidth={1.75} />
               </View>
               <Text style={styles.importHeroTitle}>{busy ? 'Reading file…' : 'Choose a class-list file'}</Text>
               <Text style={styles.importHeroSubtitle}>DepEd E-Class Record (.xlsx)</Text>
@@ -193,9 +204,9 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
           </Tactile>
 
           {error && (
-            <Animated.View entering={FadeIn} style={styles.errorCard}>
+            <View style={styles.errorCard}>
               <Text style={styles.errorText}>{error}</Text>
-            </Animated.View>
+            </View>
           )}
 
           <Tactile
@@ -216,10 +227,9 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
         </ScrollView>
       ) : (
         <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-          <Animated.View entering={FadeInDown.delay(0).duration(240)} style={styles.intro}>
-            <Text style={styles.eyebrow} numberOfLines={1}>{fileName || 'EMPTY CLASS'}</Text>
+          <View style={styles.intro}>
             <Text style={styles.headline}>Name this class.</Text>
-          </Animated.View>
+          </View>
 
           <Glass style={styles.reviewCard}>
             <Text style={styles.label}>Class name</Text>
@@ -233,7 +243,7 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
             />
             {existingClass && (
               <Text style={styles.mergeNote}>
-                “{existingClass.name}” already exists — imported learners merge into it.
+                “{existingClass.name}” already exists. Imported learners merge into it.
               </Text>
             )}
 
@@ -246,8 +256,8 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
                   ))}
                 <Text style={styles.learnerCount}>
                   {students.length > 0
-                    ? `${students.length} learners · ${students.filter((s) => s.gender === 'M').length} M / ${students.filter((s) => s.gender === 'F').length} F`
-                    : 'No learner names in this file'}
+                    ? `${students.length} learners, ${male} M and ${female} F.`
+                    : 'No learner names in this file.'}
                 </Text>
                 {warnings.map((warning) => (
                   <Text key={warning} style={styles.warning}>{warning}</Text>
@@ -265,7 +275,7 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
                 accessibilityState={{ selected: period === 'am' }}
               >
                 <Text style={[styles.batchOptionText, period === 'am' && styles.batchOptionTextOn]}>
-                  AM — regular schedule
+                  AM, regular schedule
                 </Text>
               </Tactile>
               <Tactile
@@ -276,7 +286,7 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
                 accessibilityState={{ selected: period === 'pm' }}
               >
                 <Text style={[styles.batchOptionText, period === 'pm' && styles.batchOptionTextOn]}>
-                  PM — testing schedule
+                  PM, testing schedule
                 </Text>
               </Tactile>
             </View>
@@ -291,7 +301,7 @@ export function NewClassFlow({ onBack, onStart }: NewClassFlowProps) {
           >
             <View style={[styles.commitButton, busy && styles.disabled]}>
               <Text style={styles.commitText}>
-                {existingClass ? `Merge & enroll in ${existingClass.name}` : 'Create class & start enrolling'}
+                {existingClass ? `Merge and enroll in ${existingClass.name}` : 'Create class and start enrolling'}
               </Text>
             </View>
           </Tactile>
@@ -332,12 +342,6 @@ const makeStyles = (c: AppPalette) =>
     intro: {
       marginTop: 8,
       marginBottom: 20,
-    },
-    eyebrow: {
-      fontSize: 11,
-      fontWeight: '700',
-      letterSpacing: 1.2,
-      color: c.primary,
     },
     headline: {
       ...Type.display,

@@ -1,4 +1,3 @@
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { memo, useMemo } from 'react';
 import { Check, Download, Fingerprint, Settings, Sparkles, Wrench } from 'lucide-react-native';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -11,9 +10,9 @@ import { Tactile } from '../components/ui/Tactile';
 import { Chip, MaxContentWidth, Shadows } from '../constants/theme';
 import type { AppPalette } from '../constants/theme';
 import { useAppColors, useAppLayout } from '../theme/ThemeContext';
+import { haptic } from '../utils/haptics';
 import { students } from '../config/rosterData';
 import { CheckIn, Mode, Student } from '../types/attendance';
-import { haptic } from '../utils/haptics';
 
 interface HomeScreenProps {
   mode: Mode;
@@ -68,9 +67,9 @@ function HomeScreenBase({
               <ModePicker mode={mode} late={late} onChange={(m) => { haptic.select(); onMode(m); }} inline={true}/>
             </View>
             {!selected && (
-              <Animated.Text entering={FadeIn} style={styles.selectionPrompt}>
-                Choose yourself from the roster to continue.
-              </Animated.Text>
+              <Text style={styles.selectionPrompt}>
+                Find your name above, then continue.
+              </Text>
             )}
           </View>
         </View>
@@ -80,9 +79,9 @@ function HomeScreenBase({
         <BiometricButton late={late} selected={selected} onPress={() => { haptic.select(); onBiometric(); }}/>
         {onExport && <ExportButton onPress={() => { haptic.select(); onExport(); }} />}
         {!selected && (
-          <Animated.Text entering={FadeIn} style={styles.selectionPrompt}>
-            Choose yourself from the roster to continue.
-          </Animated.Text>
+          <Text style={styles.selectionPrompt}>
+            Find your name above, then continue.
+          </Text>
         )}
       </ScrollView>
       )}
@@ -95,18 +94,23 @@ function HomeScreenBase({
 function Roster({ selected, checkedIn, roster, onSelect, tablet }: { selected: Student | null; checkedIn: CheckIn[]; roster?: Student[]; onSelect: (student: Student) => void; tablet?: boolean }) {
   const colors = useAppColors();
   const styles = useMemo(() => makeStyles(colors, Boolean(tablet)), [colors, tablet]);
-  const logged = new Set(checkedIn.map((item) => item.id));
-  const rosterStudents = [...(roster ?? students)].sort((a, b) =>
-    a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
+  const rosterStudents = useMemo(
+    () => [...(roster ?? students)].sort((a, b) =>
+      a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })
+    ),
+    [roster]
   );
+  // Memoized lookup so rows depend on primitives, not rebuilt arrays.
+  const loggedIds = useMemo(() => new Set(checkedIn.map((item) => item.id)), [checkedIn]);
+  const loggedCount = loggedIds.size;
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeader}>
         <View>
-          <Text style={styles.sectionTitle}>Select student</Text>
-          <Text style={styles.sectionHint}>Scroll the list to find your name</Text>
+          <Text style={styles.sectionTitle}>Find your name</Text>
+          <Text style={styles.sectionHint}>{rosterStudents.length} learners, {loggedCount} checked in.</Text>
         </View>
-        <Text style={styles.counter}>{rosterStudents.length} students</Text>
+        <Text style={styles.counter}>{rosterStudents.length} learners</Text>
       </View>
       <Glass style={tablet ? styles.rosterGlassTablet : styles.rosterGlass}>
         <ScrollView
@@ -114,41 +118,60 @@ function Roster({ selected, checkedIn, roster, onSelect, tablet }: { selected: S
           contentContainerStyle={styles.rosterContent}
           nestedScrollEnabled={true}
         >
-          {rosterStudents.map((student, index) => {
-            const isSelected = selected?.id === student.id;
-            const isLogged = logged.has(student.id);
-            return (
-              <Tactile
-                key={student.id}
-                onPress={() => { haptic.select(); onSelect(student); }}
-                style={[styles.studentRow, isLogged ? styles.studentRowLogged : styles.studentRowRaised, isSelected && styles.studentSelected]}
-                accessibilityLabel={`Select ${student.name}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: isSelected }}
-              >
-                <Animated.View entering={FadeInDown.delay(Math.min(index * 30, 300)).duration(220)} style={styles.rowInner}>
-                  <Avatar student={student} small/>
-                  <View style={styles.studentCopy}>
-                    <Text numberOfLines={1} style={[styles.studentName, isLogged && styles.studentNameLogged]}>{student.name}</Text>
-                    <Text style={styles.studentId}>LRN {student.id}</Text>
-                  </View>
-                  {isLogged ? (
-                    <Animated.View entering={FadeIn.springify().damping(16)} style={styles.loggedPill}>
-                      <Check size={12} color={colors.success} strokeWidth={2.75}/>
-                      <Text style={styles.loggedText}>Logged</Text>
-                    </Animated.View>
-                  ) : isSelected ? (
-                    <Check size={19} color={colors.primary} strokeWidth={2.5}/>
-                  ) : null}
-                </Animated.View>
-              </Tactile>
-            );
-          })}
+          {rosterStudents.length === 0 && (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyText}>No learners in this class yet. Import the roster to begin.</Text>
+            </View>
+          )}
+          {rosterStudents.map((student) => (
+            <RosterRow
+              key={student.id}
+              student={student}
+              isSelected={selected?.id === student.id}
+              isLogged={loggedIds.has(student.id)}
+              onSelect={onSelect}
+            />
+          ))}
         </ScrollView>
       </Glass>
     </View>
   );
 }
+
+const RosterRow = memo(function RosterRow({ student, isSelected, isLogged, onSelect }: {
+  student: Student;
+  isSelected: boolean;
+  isLogged: boolean;
+  onSelect: (student: Student) => void;
+}) {
+  const colors = useAppColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+  return (
+    <Tactile
+      onPress={() => { haptic.select(); onSelect(student); }}
+      style={[styles.studentRow, isLogged ? styles.studentRowLogged : styles.studentRowRaised, isSelected && styles.studentSelected]}
+      accessibilityLabel={`Select ${student.name}`}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isSelected }}
+    >
+      <View style={styles.rowInner}>
+        <Avatar student={student} small/>
+        <View style={styles.studentCopy}>
+          <Text numberOfLines={1} style={[styles.studentName, isLogged && styles.studentNameLogged]}>{student.name}</Text>
+          <Text style={styles.studentId}>LRN {student.id}</Text>
+        </View>
+        {isLogged ? (
+          <View style={styles.loggedPill}>
+            <Check size={12} color={colors.success} strokeWidth={2.75}/>
+            <Text style={styles.loggedText}>Logged</Text>
+          </View>
+        ) : isSelected ? (
+          <Check size={19} color={colors.primary} strokeWidth={2.5}/>
+        ) : null}
+      </View>
+    </Tactile>
+  );
+});
 
 function BiometricButton({ late, selected, onPress }: { late: boolean; selected: Student | null; onPress: () => void }) {
   const colors = useAppColors();
@@ -164,13 +187,13 @@ function BiometricButton({ late, selected, onPress }: { late: boolean; selected:
     >
       <View style={[styles.actionButton, { backgroundColor: late ? colors.danger : colors.primary }]}>
         <View style={styles.actionIcon}>
-          <Fingerprint size={23} color="#FFFFFF"/>
+          <Fingerprint size={23} color="#FFFFFF" strokeWidth={1.75}/>
         </View>
         <View style={styles.actionCopy}>
           <Text style={styles.actionTitle}>Select biometric</Text>
           <Text style={styles.actionSubtitle}>Check in with face or palm</Text>
         </View>
-        <Sparkles size={19} color="#FFFFFF"/>
+        <Sparkles size={19} color="#FFFFFF" strokeWidth={1.75}/>
       </View>
     </Tactile>
   );
@@ -186,13 +209,13 @@ function ExportButton({ onPress }: { onPress: () => void }) {
       accessibilityLabel="Export attendance file"
       accessibilityRole="button"
     >
-      <View style={[styles.actionButton, { backgroundColor: Chip.background }]}>
-        <View style={styles.actionIcon}>
-          <Download size={23} color="#FFFFFF"/>
+      <View style={[styles.actionButton, styles.exportButton]}>
+        <View style={styles.exportIcon}>
+          <Download size={23} color={colors.textSecondary} strokeWidth={1.75}/>
         </View>
         <View style={styles.actionCopy}>
-          <Text style={styles.actionTitle}>Export Attendance</Text>
-          <Text style={styles.actionSubtitle}>Save the attendance file (SF2)</Text>
+          <Text style={styles.exportTitle}>Export attendance</Text>
+          <Text style={styles.exportSubtitle}>Save the attendance file (SF2)</Text>
         </View>
       </View>
     </Tactile>
@@ -208,7 +231,7 @@ function DemoFab({ dirty, onPress }: { dirty: boolean; onPress: () => void }) {
       onPress={onPress}
       style={({ pressed }) => [styles.demoFab, pressed && styles.demoFabPressed]}
     >
-      <Settings size={22} color="#FFFFFF"/>
+      <Settings size={22} color="#FFFFFF" strokeWidth={1.75}/>
       <View style={styles.demoWrench}>
         <Wrench size={11} color="#FFFFFF" strokeWidth={2.75}/>
       </View>
@@ -292,6 +315,16 @@ const makeStyles = (c: AppPalette, tablet = false) => StyleSheet.create({
   rosterContent: {
     padding: 8,
     paddingBottom: 10,
+  },
+  emptyState: {
+    paddingVertical: 32,
+    alignItems: 'center',
+    gap: 12,
+  },
+  emptyText: {
+    color: c.textSecondary,
+    fontSize: 14,
+    textAlign: 'center',
   },
   rowInner: {
     minHeight: 56,
@@ -386,6 +419,32 @@ const makeStyles = (c: AppPalette, tablet = false) => StyleSheet.create({
   },
   actionSubtitle: {
     color: 'rgba(255,255,255,0.78)',
+    fontSize: 13,
+    marginTop: 4,
+  },
+  // Secondary treatment: surface + hairline, text-ink title, secondary subtitle.
+  exportButton: {
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.hairline,
+  },
+  exportIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.hairline,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exportTitle: {
+    color: c.text,
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  exportSubtitle: {
+    color: c.textSecondary,
     fontSize: 13,
     marginTop: 4,
   },

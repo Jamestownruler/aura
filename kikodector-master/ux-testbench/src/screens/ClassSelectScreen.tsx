@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileSpreadsheet, UserPlus } from 'lucide-react';
 import { BackButton, Brand, Glass, Tactile } from '../components/atoms';
 import { PinGateScreen } from '../components/PinGate';
@@ -6,15 +6,18 @@ import { EnrollmentSessionScreen } from './EnrollmentSessionScreen';
 import { allClasses, classIcon, getSection, periodLabel, suggestedPeriod } from '../config/sections';
 import { findClassByName, getAllStudents, getStudentsForSection, newClassId, upsertClass, upsertStudent } from '../data/db';
 import type { ClassRecord, SectionId } from '../data/db';
-import { getInitials, haptic } from '../data/utils';
+import { haptic } from '../data/utils';
 import { normalizeName, parseEclassRecord } from '../services/rosterImport';
 import type { EclassMeta, ParsedStudent } from '../services/rosterImport';
 
+export type ClassCardVariant = 'resting' | 'suggested' | 'selected';
+
 /**
  * Class Select — dynamic classes (docs/enroll-new-class-plan.md): one card
- * per class in the store, plus the dashed "Enroll new Class" door on the
- * side. Check-in path: pick a class → Continue. Setup path: PIN → import a
- * DepEd E-Class Record → name/batch review → guided enrollment session.
+ * per class in the store, plus the dashed "Enroll new class" door.
+ * Check-in path: pick a class, Continue. Setup path: PIN, import a
+ * DepEd E-Class Record, name/batch review, guided enrollment session.
+ * No entrance stagger. Motion on this screen: press only.
  */
 export function ClassSelectScreen({
   initialSelection, now, onContinue,
@@ -24,7 +27,7 @@ export function ClassSelectScreen({
   onContinue: (section: SectionId) => void;
 }) {
   const [selected, setSelected] = useState<SectionId | null>(initialSelection ?? null);
-  // lastSection loads from storage after mount — adopt it once it arrives.
+  // lastSection loads from storage after mount, adopt it once it arrives.
   useEffect(() => {
     if (initialSelection && selected === null) {
       setSelected(initialSelection);
@@ -35,6 +38,7 @@ export function ClassSelectScreen({
   const classes = useMemo(() => allClasses(), [enrollStage]);
   const hintPeriod = useMemo(() => suggestedPeriod(now), [now]);
   const activeClass = selected ? classes.find((c) => c.id === selected) : undefined;
+  const activeCount = activeClass ? getStudentsForSection(activeClass.id).length : 0;
 
   if (enrollStage === 'gate') {
     return (
@@ -76,31 +80,38 @@ export function ClassSelectScreen({
           <div style={{ marginBottom: 40 }}>
             <Brand />
           </div>
-          <div className="eyebrow fade-in">ATTENDANCE</div>
-          <div className="headline fade-in" style={{ animationDelay: '60ms' }}>Choose your class.</div>
-          <div className="subhead fade-in" style={{ animationDelay: '120ms' }}>
-            Select the session you're checking in for.
+          <div className="headline">Which class is checking in</div>
+          <div className="subhead">
+            Morning and afternoon batches keep separate records.
           </div>
           <div className="card-stack" aria-label="Class selection">
-            {classes.map((record, index) => (
-              <ClassCard
-                key={record.id}
-                record={record}
-                index={index}
-                selected={selected === record.id}
-                isHint={selected === null && record.period === hintPeriod}
-                onPress={() => { haptic.select(); setSelected(record.id); }}
-              />
-            ))}
+            {classes.map((record) => {
+              const isSelected = selected === record.id;
+              const variant: ClassCardVariant = isSelected
+                ? 'selected'
+                : (selected === null && record.period === hintPeriod ? 'suggested' : 'resting');
+              return (
+                <ClassCard
+                  key={record.id}
+                  record={record}
+                  variant={variant}
+                  onPress={() => { haptic.select(); setSelected(record.id); }}
+                />
+              );
+            })}
 
-            <div className="card-cell card-cell-door fade-down" style={{ animationDelay: `${140 + classes.length * 60}ms` }}>
+            <div className="card-cell card-cell-door">
               <Tactile
+                variant="card"
                 className="enroll-new-card"
                 onClick={() => { haptic.select(); setEnrollStage('gate'); }}
                 ariaLabel="Enroll new class"
               >
-                <div className="enroll-new-icon"><UserPlus size={20} /></div>
-                <div className="enroll-new-title">Enroll new Class</div>
+                <div className="enroll-new-icon"><UserPlus size={20} strokeWidth={1.75} /></div>
+                <div style={{ minWidth: 0 }}>
+                  <div className="enroll-new-title">Enroll new class</div>
+                  <div className="enroll-new-subtitle">Import an E-Class Record (.xlsx)</div>
+                </div>
               </Tactile>
             </div>
           </div>
@@ -109,9 +120,10 @@ export function ClassSelectScreen({
 
       <div className="select-footer">
         <div className="selection-note" aria-live="polite">
-          {activeClass ? `${activeClass.name} selected` : 'Select a class to continue'}
+          {activeClass ? `${activeClass.name}, ${activeCount} learners. Continue to find your name.` : 'Pick a class to continue.'}
         </div>
         <Tactile
+          variant="primary"
           disabled={!selected}
           className="continue-press"
           ariaLabel="Continue to attendance"
@@ -124,39 +136,42 @@ export function ClassSelectScreen({
   );
 }
 
-function ClassCard({ record, index, selected, isHint, onPress }: {
+const ClassCard = memo(function ClassCard({ record, variant, onPress }: {
   record: ClassRecord;
-  index: number;
-  selected: boolean;
-  isHint: boolean;
+  variant: ClassCardVariant;
   onPress: () => void;
 }) {
   const Icon = classIcon(record);
   const count = getStudentsForSection(record.id).length;
+  const lateRule = record.mode === 'regular' ? 'Late after 9:00 AM' : 'Late after 12:40 PM';
+  const isSelected = variant === 'selected';
   return (
-    <div className="card-cell fade-down" style={{ animationDelay: `${140 + index * 60}ms` }}>
+    <div className="card-cell">
       <Tactile
+        variant="card"
         onClick={onPress}
-        className={`class-card ${selected ? 'selected' : 'resting'} ${isHint && !selected ? 'hint' : ''}`}
+        className={`class-card ${isSelected ? 'selected' : 'resting'}`}
         ariaLabel={`${periodLabel(record)} ${record.name}`}
-        ariaSelected={selected}
+        ariaSelected={isSelected}
       >
         <div className="icon-tile">
-          <Icon size={20} color={selected ? 'var(--primary)' : 'var(--text-secondary)'} strokeWidth={2} />
+          <Icon size={20} color={isSelected ? 'var(--primary)' : 'var(--text-secondary)'} strokeWidth={1.75} />
         </div>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div className={`card-badge-text ${selected ? 'selected' : ''}`}>{periodLabel(record)}</div>
+          <div className={`card-badge-text ${isSelected ? 'selected' : ''}`}>{periodLabel(record)}</div>
           <div className="card-name">{record.name}</div>
+          <div className="card-meta">{count} learners, {lateRule.toLowerCase()}.</div>
+          {variant === 'suggested' && <span className="suggested-chip">Suggested</span>}
         </div>
-        {selected && (
-          <div className="card-check pop-in">
+        {isSelected && (
+          <div className="card-check">
             <Check size={14} color="#FFFFFF" strokeWidth={3} />
           </div>
         )}
       </Tactile>
     </div>
   );
-}
+});
 
 /**
  * The setup pipeline, import-first: the DepEd E-Class Record defines the
@@ -178,6 +193,14 @@ function NewClassFlow({ onBack, onStart }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Single pass over parsed rows (was two filter passes).
+  let male = 0;
+  let female = 0;
+  for (const s of students) {
+    if (s.gender === 'M') male += 1;
+    else female += 1;
+  }
 
   const handleFile = async (file: File | undefined) => {
     if (!file || busy) return;
@@ -272,26 +295,26 @@ function NewClassFlow({ onBack, onStart }: {
 
       {step === 'import' ? (
         <div className="setup-scroll">
-          <div className="setup-intro fade-down">
-            <div className="eyebrow">CLASS SETUP</div>
+          <div className="setup-intro">
             <div className="headline">Import the class list.</div>
             <div className="subhead">
-              Open your DepEd E-Class Record — it names the class and lists the learners.
+              Open the E-Class Record. The file names the class and lists the learners.
             </div>
           </div>
 
           <Tactile
+            variant="card"
             className="import-hero-card"
             disabled={busy}
             onClick={() => fileInputRef.current?.click()}
             ariaLabel="Import a class list file"
           >
-            <div className="import-hero-icon"><FileSpreadsheet size={26} /></div>
+            <div className="import-hero-icon"><FileSpreadsheet size={26} strokeWidth={1.75} /></div>
             <div className="import-hero-title">{busy ? 'Reading file…' : 'Choose a class-list file'}</div>
             <div className="import-hero-subtitle">DepEd E-Class Record (.xlsx)</div>
           </Tactile>
 
-          {error && <div className="import-error fade-in">{error}</div>}
+          {error && <div className="import-error">{error}</div>}
 
           <button type="button" className="link-press" onClick={() => { haptic.select(); setFileName(''); setMeta(null); setStudents([]); setWarnings([]); setName(''); setStep('review'); }}>
             Start with an empty class
@@ -299,8 +322,7 @@ function NewClassFlow({ onBack, onStart }: {
         </div>
       ) : (
         <div className="setup-scroll">
-          <div className="setup-intro fade-down">
-            <div className="eyebrow">{fileName || 'EMPTY CLASS'}</div>
+          <div className="setup-intro">
             <div className="headline">Name this class.</div>
           </div>
 
@@ -316,7 +338,7 @@ function NewClassFlow({ onBack, onStart }: {
             />
             {existingClass && (
               <div className="date-answer-hint" style={{ marginTop: 8 }}>
-                “{existingClass.name}” already exists — imported learners merge into it.
+                “{existingClass.name}” already exists. Imported learners merge into it.
               </div>
             )}
 
@@ -327,8 +349,8 @@ function NewClassFlow({ onBack, onStart }: {
                   .map((line) => <div key={line} className="preview-meta">{line}</div>)}
                 <div className="preview-count">
                   {students.length > 0
-                    ? `${students.length} learners · ${students.filter((s) => s.gender === 'M').length} M / ${students.filter((s) => s.gender === 'F').length} F`
-                    : 'No learner names in this file'}
+                    ? `${students.length} learners, ${male} M and ${female} F.`
+                    : 'No learner names in this file.'}
                 </div>
                 {warnings.map((warning) => (
                   <div key={warning} className="preview-warn">{warning}</div>
@@ -340,18 +362,18 @@ function NewClassFlow({ onBack, onStart }: {
             <div className="format-row">
               <button type="button" className={`format-option ${period === 'am' ? 'on' : ''}`}
                 onClick={() => { haptic.select(); setPeriod('am'); }} aria-pressed={period === 'am'}>
-                AM — regular schedule
+                AM, regular schedule
               </button>
               <button type="button" className={`format-option ${period === 'pm' ? 'on' : ''}`}
                 onClick={() => { haptic.select(); setPeriod('pm'); }} aria-pressed={period === 'pm'}>
-                PM — testing schedule
+                PM, testing schedule
               </button>
             </div>
           </Glass>
 
           <button type="button" className="big-button" disabled={busy} onClick={commit}
             aria-label="Create class and start enrolling">
-            {existingClass ? `Merge & enroll in ${existingClass.name}` : 'Create class & start enrolling'}
+            {existingClass ? `Merge and enroll in ${existingClass.name}` : 'Create class and start enrolling'}
           </button>
         </div>
       )}

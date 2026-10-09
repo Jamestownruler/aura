@@ -1,6 +1,6 @@
 export type Mode = "regular" | "testing";
 export type Biometric = "face" | "palm";
-export type Screen = "select" | "home" | "biometric" | "capture" | "success" | "error" | "export" | "settings";
+export type Screen = "welcome" | "select" | "home" | "biometric" | "capture" | "success" | "error" | "export" | "settings";
 
 export interface RecognitionResult {
   matched: boolean;
@@ -24,6 +24,14 @@ export interface Student {
   avatar: string;
   avatarText: string;
   gender?: 'M' | 'F';
+  /**
+   * Template presence travels with the row (see buildRoster). Tri-state:
+   * non-empty array = present, empty array = known missing, undefined = unknown.
+   * UI code may only claim "no template" for the empty-array case — the
+   * matcher's source of truth is enrollmentService.getMatcherCandidates
+   * (bundled asset templates ∪ device vaults), because bundled roster rows
+   * keep face_vault / palm_vault NULL in SQLite.
+   */
   faceEmbedding?: number[];
   palmTemplate?: number[] | { ratios: number[] };
 }

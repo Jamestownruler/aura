@@ -46,6 +46,24 @@
       "cache": {
         "key": "eas-cache-v1"
       }
+    },
+    "preview-v2": {
+      "extends": "preview",
+      "env": {
+        "NPM_CONFIG_FUND": "false",
+        "NPM_CONFIG_AUDIT": "false",
+        "NPM_CONFIG_LEGACY_PEER_DEPS": "true",
+        "APP_VARIANT": "v2"
+      }
+    },
+    "production-v2": {
+      "extends": "production",
+      "env": {
+        "NPM_CONFIG_FUND": "false",
+        "NPM_CONFIG_AUDIT": "false",
+        "NPM_CONFIG_LEGACY_PEER_DEPS": "true",
+        "APP_VARIANT": "v2"
+      }
     }
   },
   "submit": {

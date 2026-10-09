@@ -54,7 +54,7 @@ export default function RootLayout() {
   if (!appIsReady || !fontsLoaded) {
     return (
       <View style={styles.splashContainer}>
-        <Text style={styles.splashTitle}>KIKODECTOR</Text>
+        <Text style={styles.splashTitle}>AURA</Text>
         <Text style={styles.splashSubtitle}>Attendance intelligence that recognizes in real time</Text>
       </View>
     );

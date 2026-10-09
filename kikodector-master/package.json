@@ -7,7 +7,6 @@
     "@expo/ui": "~57.0.14",
     "@noble/ciphers": "^2.4.0",
     "@react-native-async-storage/async-storage": "2.2.0",
-    "@reduxjs/toolkit": "^2.0.1",
     "expo": "^57.0.18",
     "expo-asset": "~57.0.9",
     "expo-audio": "~57.0.4",
@@ -52,7 +51,6 @@
     "react-native-vision-camera-worklets": "^5.2.3",
     "react-native-web": "~0.21.0",
     "react-native-worklets": "0.10.1",
-    "react-redux": "^9.0.4",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {
@@ -83,6 +81,7 @@
     "generate-facenet512-embeddings": "node ./scripts/generate-facenet512-embeddings.js",
     "generate-python-embeddings": "py -3.13 scripts/generate-facenet512-embeddings.py --roster ./necessery/roster.csv --images \"./Face-Images\" --output ./assets/betelgeuse-embeddings-python.json",
     "lint": "expo lint",
+    "test": "node tests/roster-import.test.js && node tests/sync-merge.test.js",
     "postinstall": "node ./scripts/fix-gradle-syntax.js && npx patch-package",
     "build:apk": "node ./scripts/fix-gradle-syntax.js && cd android && .\\gradlew --no-daemon --console plain assembleDebug",
     "build:apk:arm64": "node ./scripts/fix-gradle-syntax.js && cd android && .\\gradlew --no-daemon --console plain assembleDebug -PreactNativeArchitectures=arm64-v8a",

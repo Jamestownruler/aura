@@ -90,7 +90,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
         // onto the correct school day — no JS filtering needed.
         const monthRecords = await storageService.getAttendanceByMonth(monthKey, section);
         if (monthRecords.length === 0) {
-          Alert.alert('No Records', `No attendance records found for ${monthKey} — ${sectionName}`);
+          Alert.alert('No Records', `No attendance records found for ${monthKey}, ${sectionName}.`);
           return;
         }
         workbook = excelService.generateSF2Monthly(monthRecords, monthKey, exportRoster, sectionName);
@@ -248,7 +248,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
           <Text style={styles.label}>Today</Text>
           <Text style={styles.dateText}>{selectedDate}</Text>
           <Text style={styles.label}>
-            Export format: {format === 'monthly' ? `Monthly SF2 (${monthKey})` : 'Daily log'} — change in Settings
+            Export format: {format === 'monthly' ? `Monthly SF2 (${monthKey})` : 'Daily log'}. Change in Settings.
           </Text>
         </Glass>
 
@@ -273,7 +273,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
         </Glass>
 
         {uniqueRecords.length === 0 && (
-          <Text style={styles.emptyHint}>No check-ins yet today — records appear here after students check in.</Text>
+          <Text style={styles.emptyHint}>No check-ins yet today. Records appear here after students check in.</Text>
         )}
 
         {/* Sync outbox: the backup tray. Records ride out as a JSON file the
@@ -362,7 +362,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
             </View>
             <View style={styles.exportCopy}>
               <Text style={styles.exportTitle}>Save to folder</Text>
-              <Text style={styles.exportSubtitle}>Pick a folder — find it over USB later</Text>
+              <Text style={styles.exportSubtitle}>Pick a folder. Find it over USB later.</Text>
             </View>
           </View>
         </Pressable>

@@ -82,35 +82,33 @@ def enableMinifyInReleaseBuilds = (findProperty('android.enableMinifyInReleaseBu
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
 android {
-    ndkVersion = rootProject.ext.ndkVersion
+    ndkVersion rootProject.ext.ndkVersion
 
-    buildToolsVersion = rootProject.ext.buildToolsVersion
-    compileSdk = rootProject.ext.compileSdkVersion
+    buildToolsVersion rootProject.ext.buildToolsVersion
+    compileSdk rootProject.ext.compileSdkVersion
 
-    namespace = 'com.anonymous.AURA'
+    namespace 'com.anonymous.AURAv2'
 
+    // HANDPATCH: nitrogen-srcdirs — nitrogen-generated Kotlin
+    // (com.margelo.nitro.aura.*) lives at the repo-root `nitrogen/` folder.
     sourceSets {
         main {
-            // Nitrogen-generated Kotlin (com.margelo.nitro.aura.*) lives at the
-            // repo-root `nitrogen/` folder; `../nitrogen` is relative to the
-            // `android/` Gradle root.
             java.srcDirs += ["${rootProject.projectDir}/../nitrogen/generated/android/kotlin"]
         }
     }
 
+    // HANDPATCH: aura-cmake — root of the `aura` library.
     externalNativeBuild {
         cmake {
-            // Root of the `aura` library (relative to this `app` module).
             path file("../CMakeLists.txt")
         }
     }
-
     defaultConfig {
-        applicationId 'com.anonymous.AURA'
-        minSdkVersion = rootProject.ext.minSdkVersion
-        targetSdkVersion = rootProject.ext.targetSdkVersion
-        versionCode = 1
-        versionName = "1.0.0"
+        applicationId 'com.anonymous.AURAv2'
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0.0"
 
         buildConfigField "String", "REACT_NATIVE_RELEASE_LEVEL", "\"${findProperty('reactNativeReleaseLevel') ?: 'stable'}\""
     }
@@ -124,30 +122,36 @@ android {
     }
     buildTypes {
         debug {
-            signingConfig = signingConfigs.debug
+            signingConfig signingConfigs.debug
         }
         release {
             // Caution! In production, you need to generate your own keystore file.
             // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig = signingConfigs.debug
-            // TEMPORARY diagnostics: allows run-as file pulls; revert before distribution
+            signingConfig signingConfigs.debug
+            // HANDPATCH: release-debuggable — TEMPORARY diagnostics: allows run-as
+            // file pulls; revert before distribution.
             debuggable true
             def enableShrinkResources = findProperty('android.enableShrinkResourcesInReleaseBuilds') ?: 'false'
-            shrinkResources = enableShrinkResources.toBoolean()
-            minifyEnabled = enableMinifyInReleaseBuilds
+            shrinkResources enableShrinkResources.toBoolean()
+            minifyEnabled enableMinifyInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
             def enablePngCrunchInRelease = findProperty('android.enablePngCrunchInReleaseBuilds') ?: 'true'
-            crunchPngs = enablePngCrunchInRelease.toBoolean()
+            crunchPngs enablePngCrunchInRelease.toBoolean()
         }
+    }
+    // HANDPATCH: prefab-consume — lets :app CMake find_package() prefab
+    // packages (VisionCamera headers) published by module dependencies.
+    buildFeatures {
+        prefab = true
     }
     packagingOptions {
         jniLibs {
-            def enableLegacyPackaging = findProperty('expo.useLegacyPackaging') ?: 'true'
+            def enableLegacyPackaging = findProperty('expo.useLegacyPackaging') ?: 'true' // HANDPATCH: legacy-packaging — matches the v1 tree
             useLegacyPackaging enableLegacyPackaging.toBoolean()
         }
     }
     androidResources {
-        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
+        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:!CVS:!thumbs.db:!picasa.ini:!*~'
     }
 }
 
@@ -172,15 +176,13 @@ android {
 }
 
 dependencies {
-    // MediaPipe Tasks Vision — Hand/Pose/Face Landmarker (expo-vision-camera-v4-mediapipe)
     implementation("com.google.mediapipe:tasks-vision:0.10.21")
 
-    // CameraX — needed for the frame→Bitmap conversion in the Nitro
+    // HANDPATCH: camerax-pin — needed for the frame-Bitmap conversion in the Nitro
     // detectors (com.margelo.nitro.camera.extensions.toBitmap). Must match
     // react-native-vision-camera's own camera version so both resolve to one.
     def camerax_version = "1.7.0-alpha03"
     implementation("androidx.camera:camera-core:${camerax_version}")
-
     // The version of react-native is set by the React Native Gradle Plugin
     implementation("com.facebook.react:react-android")
 

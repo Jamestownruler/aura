@@ -8,6 +8,7 @@ import { CaptureScreen } from './screens/CaptureScreen';
 import { ErrorScreen, SuccessScreen } from './screens/ResultScreens';
 import { ExportScreen } from './screens/ExportScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { WelcomeScreen } from './screens/WelcomeScreen';
 import { getSection } from './config/sections';
 import {
   clearAllAttendance, deleteAllStudents, getAttendanceByDate, getStudentsForSection,
@@ -20,7 +21,7 @@ import type { Mode, RidgeFusionMode } from './theme/tokens';
 import type { CheckIn, RecognitionResult, Student } from './components/atoms';
 import { getInitials, getAvatarPalette, haptic, playVoice, speakPersonal, toLocalDateKey, warmUpVoice, isLate } from './data/utils';
 
-type Screen = 'select' | 'home' | 'biometric' | 'capture' | 'success' | 'error' | 'export' | 'settings';
+type Screen = 'welcome' | 'select' | 'home' | 'biometric' | 'capture' | 'success' | 'error' | 'export' | 'settings';
 
 /** AppShell — 1:1 port of src/app/index.tsx's state machine and effects. */
 export default function App() {
@@ -39,7 +40,7 @@ function AppShell() {
   const [mode, setMode] = useState<Mode>('regular');
   const [selected, setSelected] = useState<Student | null>(null);
   const [records, setRecords] = useState<CheckIn[]>([]);
-  const [screen, setScreen] = useState<Screen>('select');
+  const [screen, setScreen] = useState<Screen>('welcome');
   const [biometric, setBiometric] = useState<'face' | 'palm'>('face');
   const [roster, setRoster] = useState<Student[]>([]);
   const [demoOpen, setDemoOpen] = useState(false);
@@ -52,10 +53,14 @@ function AppShell() {
   const [lastSection, setLastSection] = useState<SectionId | null>(null);
   const [dataEpoch, setDataEpoch] = useState(0); // bench data reset → reload everything
 
-  // Remembered class (pre-highlight only — the picker is never skipped).
+    // Remembered class (pre-highlight only — the picker is never skipped).
   useEffect(() => {
     const saved = loadSettings();
     if (saved.lastSection) setLastSection(saved.lastSection);
+    // Skip the welcome screen if it was already shown.
+    if (saved.welcomeShown) {
+      setScreen('select');
+    }
   }, []);
 
   // Clock tick (drives Hero/ProgressClock/late status).
@@ -240,6 +245,12 @@ function AppShell() {
 
   return (
     <div className="app">
+      {screen === 'welcome' && (
+        <WelcomeScreen
+          onContinue={() => setScreen('select')}
+          onSettings={() => setScreen('settings')}
+        />
+      )}
       {screen === 'select' && (
         <ClassSelectScreen initialSelection={lastSection} now={now} onContinue={commitSection} />
       )}

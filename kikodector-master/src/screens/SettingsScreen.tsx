@@ -1,4 +1,3 @@
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { AlarmClock, CalendarDays, Check, FileSpreadsheet, KeyRound, Moon, Smartphone, Sun, Tablet, Trash2, UserMinus } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -7,7 +6,7 @@ import { BackButton } from '@/components/ui/BackButton';
 import { Glass } from '@/components/ui/Glass';
 import { PinGateScreen } from '@/components/ui/PinGate';
 import { Tactile } from '@/components/ui/Tactile';
-import { BorderRadius, Motion, Type } from '@/constants/theme';
+import { BorderRadius, Type } from '@/constants/theme';
 import type { AppPalette } from '@/constants/theme';
 import { enrollmentService } from '@/services/enrollmentService';
 import { storageService, AppSettings } from '@/services/storageService';
@@ -158,12 +157,11 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
   const styles = useMemo(() => makeStyles(colors), [colors]);
   return (
     <ScrollView contentContainerStyle={styles.menuScroll} showsVerticalScrollIndicator={false}>
-      <Animated.View entering={FadeInDown.delay(0).duration(260)} style={styles.menuIntro}>
-        <Text style={styles.menuEyebrow}>DATA PROTECTION</Text>
+      <View style={styles.menuIntro}>
         <Text style={styles.menuHeadline}>Manage what AuRA stores on this device.</Text>
-      </Animated.View>
+      </View>
 
-      <Animated.View entering={FadeInDown.delay(Motion.staggerMs).duration(260)}>
+      <View>
         <Tactile onPress={onChangePin} style={styles.menuPress}>
           <View style={styles.menuRow}>
             <View style={[styles.menuIcon, { backgroundColor: colors.primaryTint }]}>
@@ -210,7 +208,7 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
               <Text style={styles.menuSubtitle}>
                 {settings.autoClearDate
                   ? `Set: ${settings.autoClearDate}`
-                  : 'No date set — device data is kept until cleared'}
+                  : 'No date set. Device data is kept until cleared.'}
               </Text>
             </View>
           </View>
@@ -337,9 +335,9 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
             </Tactile>
           </View>
         </View>
-      </Animated.View>
+      </View>
 
-      <Animated.View entering={FadeInDown.delay(Motion.staggerMs * 2).duration(260)}>
+      <View>
         <Glass style={styles.privacyCard}>
           <Text style={styles.privacyTitle}>Privacy note</Text>
           <Text style={styles.privacyText}>
@@ -348,7 +346,7 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
             data wipes every enrollment, attendance record, and this PIN.
           </Text>
         </Glass>
-      </Animated.View>
+      </View>
     </ScrollView>
   );
 }
@@ -423,10 +421,9 @@ function DeleteStage({ onBack }: { onBack: () => void }) {
   return (
     <View style={styles.deleteWrap}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.deleteScroll}>
-        <Animated.View entering={FadeInDown.delay(0).duration(260)} style={styles.deleteIntro}>
-          <Text style={styles.menuEyebrow}>DATA PROTECTION</Text>
+        <View style={styles.deleteIntro}>
           <Text style={styles.menuHeadline}>Select a student to remove their records.</Text>
-        </Animated.View>
+        </View>
 
         <Glass style={styles.rosterGlass}>
           <ScrollView showsVerticalScrollIndicator={false} nestedScrollEnabled={true} contentContainerStyle={styles.rosterContent}>
@@ -525,10 +522,9 @@ function DateStage({ settings, setSettings, onBack }: DateStageProps) {
 
   return (
     <ScrollView contentContainerStyle={styles.menuScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-      <Animated.View entering={FadeInDown.delay(0).duration(260)} style={styles.menuIntro}>
-        <Text style={styles.menuEyebrow}>DATA PROTECTION</Text>
+      <View style={styles.menuIntro}>
         <Text style={styles.menuHeadline}>Auto-clear this device at the end of the school year.</Text>
-      </Animated.View>
+      </View>
 
       <Glass style={styles.dateCard}>
         <Text style={styles.label}>Date (YYYY-MM-DD)</Text>

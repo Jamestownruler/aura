@@ -1,4 +1,4 @@
-package com.anonymous.AURA
+package com.anonymous.AURAv2
 
 import android.util.Base64
 import android.util.Log
@@ -180,6 +180,15 @@ class PalmRecognitionModule(reactContext: ReactApplicationContext) : ReactContex
 
             val matrix = android.graphics.Matrix()
             // cv2 rotates CCW visually; postRotate rotates CW -> negate.
+            // CROP FIX (2026-09-21, docs/bugfix-palm-crop-hub.md): scale the
+            // side x side crop into the 160x160 canvas. Without postScale the
+            // rotated FULL-RES image was drawn 1:1 into the 160px canvas — a
+            // ~7x zoomed skin patch, out-of-domain for PalmNet 1.7 (trained on
+            // scaled crops, scripts/train-palmnet-v2.py:106-117). `side` was
+            // dead code; live palms collapsed onto the nearest template
+            // (Antiola hub) — every hand passed as Antiola.
+            val scale = ROI_SIZE / side
+            matrix.postScale(scale, scale, cx, cy)
             matrix.postRotate(-angleDeg, cx, cy)
             matrix.postTranslate(ROI_SIZE / 2f - cx, ROI_SIZE / 2f - cy)
 

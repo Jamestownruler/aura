@@ -66,7 +66,7 @@ export function PinGateScreen({
       setSettings(saved);
       setPinMode(initialMode ?? (hasPin(saved) ? 'unlock' : 'create-pin'));
       if ((saved.pinAttempts ?? 0) >= MAX_PIN_ATTEMPTS) {
-        setPinError('Too many attempts. PIN entry is locked — use recovery or see your adviser.');
+        setPinError('Too many attempts. PIN entry is locked. Use recovery or see your adviser.');
       }
       setLoaded(true);
     } catch (error) {
@@ -188,7 +188,7 @@ export function PinGateScreen({
         await persistSettings({ ...settings, pinAttempts: nextAttempts });
         setPin('');
         if (nextAttempts >= MAX_PIN_ATTEMPTS) {
-          setPinError('Too many attempts. PIN entry is locked — use recovery or see your adviser.');
+          setPinError('Too many attempts. PIN entry is locked. Use recovery or see your adviser.');
         } else {
           setPinError(`Incorrect PIN. ${MAX_PIN_ATTEMPTS - nextAttempts} attempts left.`);
         }
@@ -252,7 +252,7 @@ export function PinGateScreen({
         const nextAttempts = recoveryAttempts + 1;
         await persistSettings({ ...settings, recoveryAttempts: nextAttempts });
         if (nextAttempts >= MAX_RECOVERY_ATTEMPTS) {
-          setPinError('Too many attempts. Recovery is locked — see your adviser.');
+          setPinError('Too many attempts. Recovery is locked. See your adviser.');
         } else {
           setPinError(`Answer is incorrect. ${MAX_RECOVERY_ATTEMPTS - nextAttempts} attempts left.`);
         }
@@ -278,7 +278,7 @@ export function PinGateScreen({
     setPinMode('unlock');
     setPin('');
     setPendingPin('');
-    setPinError(pinLocked ? 'Too many attempts. PIN entry is locked — use recovery or see your adviser.' : null);
+    setPinError(pinLocked ? 'Too many attempts. PIN entry is locked. Use recovery or see your adviser.' : null);
     setForgotAnswer('');
   };
 
@@ -345,7 +345,7 @@ export function PinGateScreen({
     <div className="screen">
       <CaptureHeader title={title} onBack={handleHeaderBack} />
       <div className="gate-scroll">
-        <div className="gate-body fade-down">
+        <div className="gate-body">
           <div className="gate-icon"><Fingerprint size={26} /></div>
           <div className="gate-title">{copy.title}</div>
           <div className="gate-subtitle">{copy.subtitle}</div>
@@ -372,7 +372,7 @@ export function PinGateScreen({
                 />
                 <div className="answer-hint">Answers are not case-sensitive.</div>
                 {createMissing && (!createQuestion.trim() || !createAnswer.trim()) && (
-                  <div className="gate-hint">Add a recovery question and answer — this is how you reset a forgotten PIN.</div>
+                  <div className="gate-hint">Add a recovery question and answer. This is how you reset a forgotten PIN.</div>
                 )}
                 <button type="button" className="primary-button" disabled={busy} onClick={saveCreatedPin}>
                   {busy ? 'Saving…' : 'Save PIN'}
@@ -413,7 +413,7 @@ export function PinGateScreen({
           {busy && showKeypad && <div className="busy-text">Checking…</div>}
 
           {pinError && (
-            <div className="error-row fade-in">
+            <div className="error-row">
               <ShieldAlert size={16} color="var(--danger)" />
               <span className="error-text">{pinError}</span>
             </div>

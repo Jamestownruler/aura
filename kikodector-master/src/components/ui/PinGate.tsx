@@ -1,4 +1,3 @@
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { useEffect, useMemo, useState } from 'react';
 import { Delete, Fingerprint, ShieldAlert } from 'lucide-react-native';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -94,7 +93,7 @@ export function PinGateScreen({
         setSettings(saved);
         setPinMode(initialMode ?? (hasPin(saved) ? 'unlock' : 'create-pin'));
         if ((saved.pinAttempts ?? 0) >= MAX_PIN_ATTEMPTS) {
-          setPinError('Too many attempts. PIN entry is locked — use recovery or see your adviser.');
+          setPinError('Too many attempts. PIN entry is locked. Use recovery or see your adviser.');
         }
         setLoaded(true);
       })
@@ -232,7 +231,7 @@ export function PinGateScreen({
         await persistSettings({ ...settings, pinAttempts: nextAttempts });
         setPin('');
         if (nextAttempts >= MAX_PIN_ATTEMPTS) {
-          setPinError('Too many attempts. PIN entry is locked — use recovery or see your adviser.');
+          setPinError('Too many attempts. PIN entry is locked. Use recovery or see your adviser.');
         } else {
           setPinError(`Incorrect PIN. ${MAX_PIN_ATTEMPTS - nextAttempts} attempts left.`);
         }
@@ -297,7 +296,7 @@ export function PinGateScreen({
         const nextAttempts = recoveryAttempts + 1;
         await persistSettings({ ...settings, recoveryAttempts: nextAttempts });
         if (nextAttempts >= MAX_RECOVERY_ATTEMPTS) {
-          setPinError('Too many attempts. Recovery is locked — see your adviser.');
+          setPinError('Too many attempts. Recovery is locked. See your adviser.');
         } else {
           setPinError(`Answer is incorrect. ${MAX_RECOVERY_ATTEMPTS - nextAttempts} attempts left.`);
         }
@@ -324,7 +323,7 @@ export function PinGateScreen({
     setPinMode('unlock');
     setPin('');
     setPendingPin('');
-    setPinError(pinLocked ? 'Too many attempts. PIN entry is locked — use recovery or see your adviser.' : null);
+    setPinError(pinLocked ? 'Too many attempts. PIN entry is locked. Use recovery or see your adviser.' : null);
     setForgotAnswer('');
   };
 
@@ -485,7 +484,7 @@ function PinGateBody({
 
   return (
     <ScrollView contentContainerStyle={styles.gateScroll} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-      <Animated.View entering={FadeInDown.delay(0).duration(260)} style={styles.gateBody}>
+      <View style={styles.gateBody}>
         <View style={styles.gateIcon}>
           <Fingerprint size={26} color={colors.textOnBrand} />
         </View>
@@ -514,7 +513,7 @@ function PinGateBody({
               />
               <Text style={styles.answerHint}>Answers are not case-sensitive.</Text>
               {createMissing && (!createQuestion.trim() || !createAnswer.trim()) && (
-                <Text style={styles.hint}>Add a recovery question and answer — this is how you reset a forgotten PIN.</Text>
+                <Text style={styles.hint}>Add a recovery question and answer. This is how you reset a forgotten PIN.</Text>
               )}
               <Tactile disabled={busy} onPress={onSaveCreated} style={[styles.primaryButton, busy && styles.disabled]}>
                 <Text style={styles.primaryButtonText}>{busy ? 'Saving…' : 'Save PIN'}</Text>
@@ -558,10 +557,10 @@ function PinGateBody({
         )}
 
         {error && (
-          <Animated.View entering={FadeIn} style={styles.errorRow}>
+          <View style={styles.errorRow}>
             <ShieldAlert size={16} color={colors.danger} />
             <Text style={styles.errorText}>{error}</Text>
-          </Animated.View>
+          </View>
         )}
 
         {mode === 'unlock' && (
@@ -579,7 +578,7 @@ function PinGateBody({
             <Text style={styles.linkText}>Back to menu</Text>
           </Tactile>
         )}
-      </Animated.View>
+      </View>
     </ScrollView>
   );
 }

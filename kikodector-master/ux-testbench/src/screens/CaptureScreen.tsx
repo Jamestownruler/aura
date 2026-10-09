@@ -41,7 +41,7 @@ export function CaptureScreen({
   const [isProcessing, setIsProcessing] = useState(false);
   const [showManualCapture, setShowManualCapture] = useState(false);
   const [recognitionStatus, setRecognitionStatus] = useState<string>(
-    biometric === 'palm' ? 'No palm detected — show your palm over the guide' : ''
+    biometric === 'palm' ? 'No palm yet. Show your palm over the guide.' : ''
   );
   const [frozenUri, setFrozenUri] = useState<string | null>(null);
   const [flashKey, setFlashKey] = useState(0);
@@ -72,10 +72,10 @@ export function CaptureScreen({
   useEffect(() => {
     if (isCapturing || isProcessing) return;
     const msg =
-      live.status === 2 ? 'Locked — capturing...'
+      live.status === 2 ? 'Locked. Capturing now.'
       : live.status === 1
-      ? (biometric === 'face' ? 'Hold still...' : 'Hold your hand steady...')
-      : (biometric === 'face' ? 'No face detected — look at the camera' : 'No palm detected — show your palm over the guide');
+      ? (biometric === 'face' ? 'Hold still.' : 'Hold your hand steady.')
+      : (biometric === 'face' ? 'No face yet. Look at the camera.' : 'No palm yet. Show your palm over the guide.');
     setRecognitionStatus(msg);
   }, [live.status, isCapturing, isProcessing, biometric]);
 
@@ -117,7 +117,7 @@ export function CaptureScreen({
         return;
       }
       if (!scan.templateAvailable) {
-        setRecognitionStatus('No face template — recording manual attendance');
+        setRecognitionStatus('No face template. Recording manual attendance.');
         freeze();
         await sleep(400);
         onLog('bench://freeze', { matched: false, confidence: 0, student: null, templateAvailable: false });
@@ -149,14 +149,14 @@ export function CaptureScreen({
     const scan = producePalmScan(hasTemplate, outcome, palmMatch);
     if (scan.kind === 'no_palm') {
       playVoice('no_palm');
-      setRecognitionStatus('No palm detected — show your palm over the guide');
+      setRecognitionStatus('No palm yet. Show your palm over the guide.');
       setIsCapturing(false);
       setIsProcessing(false);
       live.reset();
       return;
     }
     if (!scan.templateAvailable) {
-      setRecognitionStatus('No palm template — recording manual attendance');
+      setRecognitionStatus('No palm template. Recording manual attendance.');
       freeze();
       await sleep(400);
       onLog('bench://freeze', { matched: false, confidence: 0, student: null, templateAvailable: false });
@@ -166,7 +166,7 @@ export function CaptureScreen({
 
     // Stranger gate (P0.1): below PALM_UNKNOWN — nobody's palm, no retry.
     if (scan.verdict === 'not_enrolled') {
-      setRecognitionStatus('Not recognized — this palm is not enrolled');
+      setRecognitionStatus('Not recognized. This palm is not enrolled.');
       setIsCapturing(false);
       setIsProcessing(false);
       onLog('bench://freeze', {
@@ -179,7 +179,7 @@ export function CaptureScreen({
     if (!scan.matched && palmRetryRef.current === false) {
       palmRetryRef.current = true;
       setRidgeEvent(ridgeView);
-      setRecognitionStatus('Close — hold still, retrying...');
+      setRecognitionStatus('Close. Hold still, retrying.');
       setIsCapturing(false);
       setIsProcessing(false);
       live.reset();
@@ -285,7 +285,7 @@ export function CaptureScreen({
 
       {showManualCapture || busy ? (
         <>
-          <div className="auto-hint">Auto-capture is taking a while — try manual, or find better light.</div>
+          <div className="auto-hint">Auto-capture is taking a while. Try manual, or find better light.</div>
           <button
             type="button"
             className="capture-cta"
@@ -298,7 +298,7 @@ export function CaptureScreen({
           </button>
         </>
       ) : (
-        <div className="auto-hint">Hold steady — capture is automatic when the guide locks.</div>
+        <div className="auto-hint">Hold steady. Capture is automatic when the guide locks.</div>
       )}
     </div>
   );

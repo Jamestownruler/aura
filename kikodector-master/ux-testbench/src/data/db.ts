@@ -64,6 +64,7 @@ export interface AppSettings {
   themeMode?: ThemeMode;
   layoutMode?: LayoutMode;
   lastSection?: SectionId;
+  welcomeShown?: boolean;
 }
 
 const KEY = 'aura-bench-v2'; // v2: attendance keyed with section

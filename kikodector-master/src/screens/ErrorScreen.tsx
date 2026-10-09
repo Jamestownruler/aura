@@ -1,11 +1,11 @@
 import { AlertCircle, ShieldAlert, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import Reanimated, { ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { AppPalette } from '../constants/theme';
 import { useAppColors, useThemeMode } from '../theme/ThemeContext';
 import { Brand } from '../components/ui/Brand';
-import { Glass } from '../components/ui/Glass';
 import { Biometric } from '../types/attendance';
 
 // Contactless flow: after a rejection the kiosk returns to home on its own
@@ -59,39 +59,39 @@ export function ErrorScreen({ biometric, onRetry, onAutoReturn, matchScore, matc
     <SafeAreaView style={styles.plainScreen}>
       <View style={styles.errorTop}>
         <Brand scheme={mode === 'dark' ? 'aurora' : 'light'}/>
-        <ShieldAlert size={21} color={color}/>
+        <ShieldAlert size={21} color={color} strokeWidth={1.75}/>
       </View>
       <View style={styles.errorBody}>
-        <View style={[styles.errorCircle, { backgroundColor: circleBackground }]}>
-          <AlertCircle size={52} color={color}/>
+        <Reanimated.View entering={ZoomIn.duration(420)} style={[styles.errorCircle, { backgroundColor: circleBackground }]}>
+          <AlertCircle size={52} color={color} strokeWidth={1.75}/>
           <View style={styles.sparkle}>
-            <X size={17} color={color}/>
+            <X size={17} color={color} strokeWidth={1.75}/>
           </View>
-        </View>
+        </Reanimated.View>
         <Text style={[styles.errorEyebrow, { color }]}>
-          RECOGNITION FAILED
+          Not recognized
         </Text>
         <Text style={styles.errorTitle}>
-          We couldn&apos;t recognize you.
+          We could not match that scan.
         </Text>
         <Text style={styles.errorSubtitle}>
           {biometric === "face"
-            ? "Face scan didn't match — face the camera in good light and try again"
-            : "Palm scan didn't match — hold your palm steady in good light and try again"}
+            ? "Face the camera in good light and try again."
+            : "Hold your palm steady in good light and try again."}
         </Text>
-        <Glass style={styles.errorCard}>
+        <View style={styles.errorCard}>
           <View style={styles.tipIcon}>
-            <AlertCircle size={20} color={color}/>
+            <AlertCircle size={20} color={color} strokeWidth={1.75}/>
           </View>
           <View style={styles.tipCopy}>
-            <Text style={styles.tipTitle}>Tips for better recognition</Text>
+            <Text style={styles.tipTitle}>Tips for a better scan</Text>
             <Text style={styles.tipText}>
               {biometric === "face" 
-                ? "Ensure good lighting and face the camera directly" 
-                : "Position your palm clearly within the frame"}
+                ? "Good lighting, face the camera directly." 
+                : "Hold your palm flat inside the frame."}
             </Text>
           </View>
-        </Glass>
+        </View>
       </View>
       <Pressable
         onPress={onRetry}
@@ -196,6 +196,9 @@ const makeStyles = (c: AppPalette) =>
     alignItems: 'flex-start',
     gap: 12,
     marginTop: 28,
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.hairline,
   },
   tipIcon: {
     width: 40,

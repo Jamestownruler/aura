@@ -21,9 +21,14 @@ export const enrollmentService = {
    * No section = bundled LOCAL_STUDENTS only (legacy callers).
    */
   async getMatcherCandidates(section?: SectionId): Promise<LocalStudent[]> {
-    const bundled = section
+    // B7 (docs/bugfix-round-2.md): tombstoned learners are gone from every
+    // roster and matcher surface — the bundled cohort otherwise re-merges on
+    // every load, with templates still matchable.
+    const suppressed = await dbService.getSuppressedStudentLrns();
+    const bundled = (section
       ? LOCAL_STUDENTS.filter((student) => (student.section ?? 'am') === section)
-      : LOCAL_STUDENTS;
+      : LOCAL_STUDENTS
+    ).filter((student) => !suppressed.has(student.lrn));
     const enrollments = section
       ? await dbService.loadEnrollmentMapForSection(section)
       : await this.loadEnrollments();
@@ -31,6 +36,10 @@ export const enrollmentService = {
     const candidates: LocalStudent[] = bundled.map((student) => {
       const enrolled = enrollments[student.lrn];
       if (!enrolled) return student;
+      const devicePalm =
+        enrolled.palmTemplate && enrolled.palmTemplate.length > 0
+          ? enrolled.palmTemplate
+          : student.palmTemplate;
       return {
         ...student,
         name: enrolled.name || student.name,
@@ -39,15 +48,21 @@ export const enrollmentService = {
           enrolled.faceEmbedding && enrolled.faceEmbedding.length > 0
             ? enrolled.faceEmbedding
             : student.faceEmbedding,
-        palmTemplate:
+        palmTemplate: devicePalm,
+        // B1: the ridge reference must pair with the palm template actually in
+        // use. A device capture replaces the bundled code (with the freshly
+        // extracted one, or with none → fusion skips) — never a stale
+        // Python-generated code against a new device template.
+        ridgeCode:
           enrolled.palmTemplate && enrolled.palmTemplate.length > 0
-            ? enrolled.palmTemplate
-            : student.palmTemplate,
+            ? enrolled.ridgeCode
+            : student.ridgeCode,
       };
     });
 
     for (const [lrn, enrolled] of Object.entries(enrollments)) {
       if (candidates.some((student) => student.lrn === lrn)) continue;
+      if (suppressed.has(lrn)) continue;
       candidates.push({
         name: enrolled.name,
         lrn,
@@ -55,6 +70,7 @@ export const enrollmentService = {
         section,
         faceEmbedding: enrolled.faceEmbedding ?? [],
         palmTemplate: enrolled.palmTemplate ?? [],
+        ridgeCode: enrolled.ridgeCode,
       });
     }
 

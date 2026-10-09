@@ -49,7 +49,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
       if (format === 'monthly') {
         const monthRecords = getAttendanceByMonth(monthKey, section);
         if (monthRecords.length === 0) {
-          alert('No Records', `No attendance records found for ${monthKey} — ${activeSection.name}`);
+          alert('No Records', `No attendance records found for ${monthKey}, ${activeSection.name}.`);
           return;
         }
         workbook = excelService.generateSF2Monthly(monthRecords, monthKey, exportRoster, activeSection.name);
@@ -107,7 +107,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
           <div className="export-label">Today</div>
           <div className="export-date">{selectedDate}</div>
           <div className="export-label">
-            Export format: {format === 'monthly' ? `Monthly SF2 (${monthKey})` : 'Daily log'} — change in Settings
+            Export format: {format === 'monthly' ? `Monthly SF2 (${monthKey})` : 'Daily log'}. Change in Settings.
           </div>
         </Glass>
 
@@ -120,7 +120,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
         </Glass>
 
         {uniqueRecords.length === 0 && (
-          <div className="empty-hint">No check-ins yet today — records appear here after students check in.</div>
+          <div className="empty-hint">No check-ins yet today. Records appear here after students check in.</div>
         )}
 
         <button
@@ -231,7 +231,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
             </div>
             <div style={{ flex: 1, textAlign: 'left' }}>
               <div className="export-title">Save to folder</div>
-              <div className="export-subtitle">Pick a folder — find it over USB later</div>
+              <div className="export-subtitle">Pick a folder. Find it over USB later.</div>
             </div>
           </div>
         </button>

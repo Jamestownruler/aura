@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { Check, Download, Fingerprint, Settings, Sparkles, Wrench } from 'lucide-react';
 import { Avatar, Tactile } from '../components/atoms';
 import { Glass } from '../components/atoms';
@@ -47,7 +47,7 @@ export function HomeScreen({
               <ModePicker mode={mode} late={late} onChange={onMode} inline />
             </div>
             {!selected && (
-              <div className="selection-prompt fade-in">Choose yourself from the roster to continue.</div>
+              <div className="selection-prompt">Find your name above, then continue.</div>
             )}
           </div>
         </div>
@@ -57,7 +57,7 @@ export function HomeScreen({
           <BiometricButton late={late} selected={selected} onPress={onBiometric} />
           {onExport && <ExportButton onPress={onExport} />}
           {!selected && (
-            <div className="selection-prompt fade-in">Choose yourself from the roster to continue.</div>
+            <div className="selection-prompt">Find your name above, then continue.</div>
           )}
         </div>
       )}
@@ -74,58 +74,78 @@ function Roster({ selected, checkedIn, roster, onSelect, tablet }: {
   onSelect: (student: Student) => void;
   tablet?: boolean;
 }) {
-  const logged = new Set(checkedIn.map((item) => item.id));
   const rosterStudents = useMemo(
     () => [...(roster ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })),
     [roster]
   );
+  // Memoized lookup so rows depend on primitives, not rebuilt arrays.
+  const loggedIds = useMemo(() => new Set(checkedIn.map((item) => item.id)), [checkedIn]);
+  const loggedCount = loggedIds.size;
   return (
     <div className={`section ${tablet ? 'tablet' : ''}`}>
       <div className="section-header">
         <div>
-          <div className="section-title">Select student</div>
-          <div className="section-hint">Scroll the list to find your name</div>
+          <div className="section-title">Find your name</div>
+          <div className="section-hint">{rosterStudents.length} learners, {loggedCount} checked in.</div>
         </div>
-        <div className="section-counter">{rosterStudents.length} students</div>
+        <div className="section-counter">{rosterStudents.length} learners</div>
       </div>
       <Glass className="roster-glass">
         <div className="roster-scroll">
           <div className="roster-content">
-            {rosterStudents.map((student, index) => {
-              const isSelected = selected?.id === student.id;
-              const isLogged = logged.has(student.id);
-              return (
-                <Tactile
-                  key={student.id}
-                  onClick={() => { haptic.select(); onSelect(student); }}
-                  className={`student-row ${isLogged ? 'settled' : 'raised'} ${isSelected ? 'selected' : ''}`}
-                  ariaLabel={`Select ${student.name}`}
-                  ariaSelected={isSelected}
-                >
-                  <div className="row-inner fade-down" style={{ animationDelay: `${Math.min(index * 30, 300)}ms` }}>
-                    <Avatar student={student} small />
-                    <div className="student-copy">
-                      <div className={`student-name ${isLogged ? 'logged' : ''}`}>{student.name}</div>
-                      <div className="student-id">LRN {student.id}</div>
-                    </div>
-                    {isLogged ? (
-                      <div className="logged-pill pop-in">
-                        <Check size={12} strokeWidth={2.75} />
-                        Logged
-                      </div>
-                    ) : isSelected ? (
-                      <Check size={19} color="var(--primary)" strokeWidth={2.5} />
-                    ) : null}
-                  </div>
-                </Tactile>
-              );
-            })}
+            {rosterStudents.length === 0 && (
+              <div className="empty-state">
+                <div className="empty-text">No learners in this class yet. Import the roster to begin.</div>
+              </div>
+            )}
+            {rosterStudents.map((student) => (
+              <RosterRow
+                key={student.id}
+                student={student}
+                isSelected={selected?.id === student.id}
+                isLogged={loggedIds.has(student.id)}
+                onSelect={onSelect}
+              />
+            ))}
           </div>
         </div>
       </Glass>
     </div>
   );
 }
+
+const RosterRow = memo(function RosterRow({ student, isSelected, isLogged, onSelect }: {
+  student: Student;
+  isSelected: boolean;
+  isLogged: boolean;
+  onSelect: (student: Student) => void;
+}) {
+  return (
+    <Tactile
+      variant="row"
+      onClick={() => { haptic.select(); onSelect(student); }}
+      className={`student-row ${isLogged ? 'settled' : 'raised'} ${isSelected ? 'selected' : ''}`}
+      ariaLabel={`Select ${student.name}`}
+      ariaSelected={isSelected}
+    >
+      <div className="row-inner">
+        <Avatar student={student} small />
+        <div className="student-copy">
+          <div className={`student-name ${isLogged ? 'logged' : ''}`}>{student.name}</div>
+          <div className="student-id">LRN {student.id}</div>
+        </div>
+        {isLogged ? (
+          <div className="logged-pill">
+            <Check size={12} strokeWidth={2.75} />
+            Logged
+          </div>
+        ) : isSelected ? (
+          <Check size={19} color="var(--primary)" strokeWidth={2.5} />
+        ) : null}
+      </div>
+    </Tactile>
+  );
+});
 
 function BiometricButton({ late, selected, onPress }: {
   late: boolean;
@@ -134,6 +154,7 @@ function BiometricButton({ late, selected, onPress }: {
 }) {
   return (
     <Tactile
+      variant="primary"
       disabled={!selected}
       className={`action-press ${!selected ? 'disabled' : ''}`}
       ariaLabel="Continue to biometric check-in"
@@ -141,12 +162,12 @@ function BiometricButton({ late, selected, onPress }: {
     >
       <div className={`action-button ${late ? 'action-bg-late' : 'action-bg-primary'}`}
         style={late ? { background: 'var(--danger)' } : undefined}>
-        <div className="action-icon"><Fingerprint size={23} color="#FFFFFF" /></div>
+        <div className="action-icon"><Fingerprint size={23} color="#FFFFFF" strokeWidth={1.75} /></div>
         <div className="action-copy">
           <div className="action-title">Select biometric</div>
           <div className="action-subtitle">Check in with face or palm</div>
         </div>
-        <Sparkles size={19} color="#FFFFFF" />
+        <Sparkles size={19} color="#FFFFFF" strokeWidth={1.75} />
       </div>
     </Tactile>
   );
@@ -154,12 +175,12 @@ function BiometricButton({ late, selected, onPress }: {
 
 function ExportButton({ onPress }: { onPress: () => void }) {
   return (
-    <Tactile className="action-press" ariaLabel="Export attendance file" onClick={onPress}>
-      <div className="action-button action-bg-chip">
-        <div className="action-icon"><Download size={23} color="#FFFFFF" /></div>
+    <Tactile variant="quiet" className="action-press" ariaLabel="Export attendance file" onClick={onPress}>
+      <div className="action-button action-bg-chip export-button secondary">
+        <div className="export-icon"><Download size={23} color="currentColor" strokeWidth={1.75} /></div>
         <div className="action-copy">
-          <div className="action-title">Export Attendance</div>
-          <div className="action-subtitle">Save the attendance file (SF2)</div>
+          <div className="export-title">Export attendance</div>
+          <div className="export-subtitle">Save the attendance file (SF2)</div>
         </div>
       </div>
     </Tactile>
@@ -169,7 +190,7 @@ function ExportButton({ onPress }: { onPress: () => void }) {
 function DemoFab({ dirty, onPress }: { dirty: boolean; onPress: () => void }) {
   return (
     <button type="button" className="demo-fab" onClick={onPress} aria-label="Demo thresholds">
-      <Settings size={22} color="#FFFFFF" />
+      <Settings size={22} color="#FFFFFF" strokeWidth={1.75} />
       <div className="demo-wrench"><Wrench size={11} color="#FFFFFF" strokeWidth={2.75} /></div>
       {dirty ? <div className="demo-dot" /> : null}
     </button>

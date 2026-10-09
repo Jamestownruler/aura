@@ -22,7 +22,11 @@ import { LOCAL_STUDENTS } from '../config/localStudents';
 import type { ClassRecord, SectionId } from '../config/sections';
 
 const DB_NAME = 'aura.db';
-const DB_VERSION = 5;
+// v6 (2026-09-15): students.ridge_vault + students_deleted tombstones.
+// MUST stay in lockstep with the migration blocks below — a version bump
+// without its block (or the reverse) is exactly the fresh-install-vs-upgrade
+// split that broke v1→v2 installs before (docs/HANDOFF-2026-09-13.md §6).
+const DB_VERSION = 6;
 
 // Legacy AsyncStorage keys — kept in sync with the pre-SQLite services.
 const LEGACY_ENROLLMENTS_KEY = '@aura_local_enrollments';
@@ -35,6 +39,12 @@ export interface StoredEnrollment {
   section?: string;
   faceEmbedding?: number[];
   palmTemplate?: number[];
+  /**
+   * 1.7-2 base64 CompCode reference, paired with `palmTemplate` (v6). Absent
+   * = ridge fusion skips = documented plain-1.7 behaviour. Never exported in
+   * sync bundles — biometric material does not leave the device.
+   */
+  ridgeCode?: string;
 }
 
 let dbPromise: Promise<SQLiteDatabase> | null = null;
@@ -182,6 +192,26 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
     }
   }
 
+  if (currentVersion <= 5) {
+    // v6 (docs/bugfix-round-2.md):
+    //  (a) students.ridge_vault — the PalmNet 1.7-2 ridge/CompCode reference.
+    //      Before this, the code could ONLY come from the bundled asset JSON,
+    //      so `fuseRidgeBorderline` silently skipped for every learner enrolled
+    //      on the device. Nullable on purpose: NULL = fusion skips = the
+    //      documented plain-1.7 behaviour (docs/palm-1_7-2-plan.md §8).
+    //  (b) students_deleted — tombstones. LOCAL_STUDENTS is re-merged into
+    //      matcher candidates on every load, so deleting a bundled learner's
+    //      row alone resurrected them, templates and all. A tombstone is what
+    //      makes "Delete student data" true for the pilot cohort.
+    await db.execAsync(`
+      ALTER TABLE students ADD COLUMN ridge_vault TEXT;
+      CREATE TABLE IF NOT EXISTS students_deleted (
+        lrn TEXT PRIMARY KEY NOT NULL,
+        deleted_at TEXT NOT NULL
+      );
+    `);
+  }
+
   await db.execAsync(`PRAGMA user_version = ${DB_VERSION}`);
 }
 
@@ -206,6 +236,27 @@ async function openTemplate(vault: string | null): Promise<number[] | undefined>
       return Array.isArray(arr) ? arr : undefined;
     }
     return Array.isArray(parsed) ? (parsed as number[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Seal/open for string-valued biometric material (the base64 ridge code). */
+async function sealString(plain: string | undefined | null): Promise<string | null> {
+  if (!plain) return null;
+  const sealed = await encryptPayload(plain);
+  return sealed ?? JSON.stringify(plain); // legacy plaintext fallback
+}
+
+async function openString(vault: string | null): Promise<string | undefined> {
+  if (!vault) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(vault);
+    if (isVaultEnvelope(parsed)) {
+      const decrypted = await decryptPayload(vault);
+      return decrypted ?? undefined;
+    }
+    return typeof parsed === 'string' ? parsed : undefined;
   } catch {
     return undefined;
   }
@@ -444,7 +495,14 @@ export const dbService = {
    */
   async upsertStudent(
     lrn: string,
-    data: { name?: string; gender?: 'M' | 'F'; section?: string; faceEmbedding?: number[]; palmTemplate?: number[] }
+    data: {
+      name?: string;
+      gender?: 'M' | 'F';
+      section?: string;
+      faceEmbedding?: number[];
+      palmTemplate?: number[];
+      ridgeCode?: string;
+    }
   ): Promise<void> {
     const db = await getDb();
     const existing = await db.getFirstAsync<{
@@ -453,26 +511,44 @@ export const dbService = {
       section: string | null;
       face_vault: string | null;
       palm_vault: string | null;
-    }>('SELECT name, gender, section, face_vault, palm_vault FROM students WHERE lrn = ?', lrn);
+      ridge_vault: string | null;
+    }>(
+      'SELECT name, gender, section, face_vault, palm_vault, ridge_vault FROM students WHERE lrn = ?',
+      lrn
+    );
 
     const faceVault =
       data.faceEmbedding && data.faceEmbedding.length > 0
         ? await sealTemplate(data.faceEmbedding)
         : existing?.face_vault ?? null;
-    const palmVault =
-      data.palmTemplate && data.palmTemplate.length > 0
-        ? await sealTemplate(data.palmTemplate)
-        : existing?.palm_vault ?? null;
+    const palmReplaced = Boolean(data.palmTemplate && data.palmTemplate.length > 0);
+    const palmVault = palmReplaced
+      ? await sealTemplate(data.palmTemplate)
+      : existing?.palm_vault ?? null;
+
+    // B1 (docs/bugfix-round-2.md): the ridge code must be paired with the palm
+    // template that is actually in use. A device capture replaces the bundled
+    // reference — with the freshly extracted code when the caller has one,
+    // otherwise with NOTHING. Keeping a stale Python-generated code against a
+    // new device template makes fusion change decisions (spurious rejects)
+    // instead of skipping them.
+    const ridgeVault =
+      data.ridgeCode && data.ridgeCode.length > 0
+        ? await sealString(data.ridgeCode)
+        : palmReplaced
+          ? null
+          : existing?.ridge_vault ?? null;
 
     await db.runAsync(
-      `INSERT INTO students (lrn, name, gender, section, face_vault, palm_vault, created_at, updated_at, synced_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL)
+      `INSERT INTO students (lrn, name, gender, section, face_vault, palm_vault, ridge_vault, created_at, updated_at, synced_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)
        ON CONFLICT(lrn) DO UPDATE SET
          name = excluded.name,
          gender = excluded.gender,
          section = COALESCE(excluded.section, students.section),
          face_vault = excluded.face_vault,
          palm_vault = excluded.palm_vault,
+         ridge_vault = excluded.ridge_vault,
          updated_at = excluded.updated_at,
          synced_at = NULL`,
       [
@@ -482,20 +558,55 @@ export const dbService = {
         data.section ?? existing?.section ?? null,
         faceVault,
         palmVault,
+        ridgeVault,
         nowIso(),
         nowIso(),
       ]
     );
+
+    // B7: any write un-suppresses — re-enrolling or re-importing a learner is
+    // the documented recovery path after a delete.
+    await db.runAsync('DELETE FROM students_deleted WHERE lrn = ?', lrn);
   },
 
+  /**
+   * Delete one learner. B7 (docs/bugfix-round-2.md): tombstone FIRST. For the
+   * bundled pilot cohort the row is re-merged from LOCAL_STUDENTS on every
+   * load, so deleting the row alone resurrected the learner with their face
+   * and palm still matchable — the "Delete student data" button lied.
+   */
   async deleteStudent(lrn: string): Promise<void> {
     const db = await getDb();
+    await db.runAsync(
+      'INSERT INTO students_deleted (lrn, deleted_at) VALUES (?, ?) ON CONFLICT(lrn) DO UPDATE SET deleted_at = excluded.deleted_at',
+      lrn,
+      nowIso()
+    );
     await db.runAsync('DELETE FROM students WHERE lrn = ?', lrn);
   },
 
+  /**
+   * Delete everything. Tombstones the bundled cohort too: their templates are
+   * compile-time assets no DELETE can remove from the binary, so suppression
+   * is the only way a wipe actually empties the roster and stops matching.
+   */
   async deleteAllStudents(): Promise<void> {
     const db = await getDb();
     await db.runAsync('DELETE FROM students');
+    for (const student of LOCAL_STUDENTS) {
+      await db.runAsync(
+        'INSERT INTO students_deleted (lrn, deleted_at) VALUES (?, ?) ON CONFLICT(lrn) DO NOTHING',
+        student.lrn,
+        nowIso()
+      );
+    }
+  },
+
+  /** Tombstoned LRNs (B7) — excluded from every roster and matcher surface. */
+  async getSuppressedStudentLrns(): Promise<Set<string>> {
+    const db = await getDb();
+    const rows = await db.getAllAsync<{ lrn: string }>('SELECT lrn FROM students_deleted');
+    return new Set(rows.map((row) => row.lrn));
   },
 
   /** Decrypted enrollment map keyed by LRN (same shape as the old blob). */
@@ -508,7 +619,8 @@ export const dbService = {
       section: string | null;
       face_vault: string | null;
       palm_vault: string | null;
-    }>('SELECT lrn, name, gender, section, face_vault, palm_vault FROM students');
+      ridge_vault: string | null;
+    }>('SELECT lrn, name, gender, section, face_vault, palm_vault, ridge_vault FROM students');
 
     const map: Record<string, StoredEnrollment> = {};
     for (const row of rows) {
@@ -521,6 +633,7 @@ export const dbService = {
         section: row.section ?? undefined,
         faceEmbedding,
         palmTemplate,
+        ridgeCode: await openString(row.ridge_vault),
       };
     }
     return map;
@@ -537,8 +650,9 @@ export const dbService = {
           section: string | null;
           face_vault: string | null;
           palm_vault: string | null;
+          ridge_vault: string | null;
         }>(
-          'SELECT lrn, name, gender, section, face_vault, palm_vault FROM students WHERE section = ?',
+          'SELECT lrn, name, gender, section, face_vault, palm_vault, ridge_vault FROM students WHERE section = ?',
           section
         )
       : await db.getAllAsync<{
@@ -548,7 +662,8 @@ export const dbService = {
           section: string | null;
           face_vault: string | null;
           palm_vault: string | null;
-        }>('SELECT lrn, name, gender, section, face_vault, palm_vault FROM students');
+          ridge_vault: string | null;
+        }>('SELECT lrn, name, gender, section, face_vault, palm_vault, ridge_vault FROM students');
 
     const map: Record<string, StoredEnrollment> = {};
     for (const row of rows) {
@@ -561,6 +676,7 @@ export const dbService = {
         section: row.section ?? undefined,
         faceEmbedding,
         palmTemplate,
+        ridgeCode: await openString(row.ridge_vault),
       };
     }
     return map;

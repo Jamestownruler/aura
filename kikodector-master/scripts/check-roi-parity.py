@@ -43,14 +43,20 @@ def py_crop(image_bgr, pts):
     palm_w = float(np.linalg.norm(pts[5]-pts[17]))
     cx, cy = (wrist[0]+mid[0])/2, (wrist[1]+mid[1])/2
     phi = np.degrees(np.arctan2(mid[1]-wrist[1], mid[0]-wrist[0]))
-    M = cv2.getRotationMatrix2D((cx, cy), phi+90.0, 1.0)
+    # 2026-09-21: ship geometry = trainer crop (train-palmnet-v2.py:106-117) —
+    # scale the 2.4*palm_w square into the IMG canvas. Was scale=1.0, the
+    # pre-crop-fix patch geometry that caused the Antiola hub false-accepts
+    # (docs/bugfix-palm-crop-hub.md).
+    side = max(2.4 * palm_w, 32.0)
+    M = cv2.getRotationMatrix2D((cx, cy), phi+90.0, IMG / side)
     M[0,2] += IMG/2 - cx; M[1,2] += IMG/2 - cy
     return cv2.warpAffine(image_bgr, M, (IMG, IMG), flags=cv2.INTER_LINEAR,
                           borderMode=cv2.BORDER_REPLICATE)
 
 def android_crop(image_bgr, pts):
-    """Kotlin FaceDetection/PalmRecognitionModule geometry:
-    Matrix.postRotate(-angleDeg, cx, cy) [positive = CW visually]
+    """Kotlin FaceDetection/PalmRecognitionModule geometry (post-2026-09-21):
+    Matrix.postScale(IMG/side, IMG/side, cx, cy) then
+    postRotate(-angleDeg, cx, cy) [positive = CW visually]
     then postTranslate(out/2 - cx, out/2 - cy)."""
     h, w = image_bgr.shape[:2]
     wrist, mid = pts[0], pts[9]
@@ -58,13 +64,17 @@ def android_crop(image_bgr, pts):
     cx, cy = (wrist[0]+mid[0])/2, (wrist[1]+mid[1])/2
     phi = np.degrees(np.arctan2(mid[1]-wrist[1], mid[0]-wrist[0]))
     angle_deg = phi + 90.0
-    # Build the same matrix Android would: rotate about (cx,cy) by -angleDeg
-    # (postRotate is CW-positive), then translate center to crop center.
+    # Build the same matrix Android would: scale about (cx,cy), rotate about
+    # (cx,cy) by -angleDeg (postRotate is CW-positive), then translate center
+    # to crop center. Scale and rotation share the pivot, so they commute —
+    # apply the scale factor directly to the linear block and the pivot term.
+    side = max(2.4 * palm_w, 32.0)
+    s = IMG / side
     th = np.deg2rad(-angle_deg)
     cos_t, sin_t = np.cos(th), np.sin(th)
     # Rotation about pivot: x' = px + (x-px)cos - (y-py)sin ; y' = py + (x-px)sin + (y-py)cos
-    M = np.array([[cos_t, -sin_t, cx - cx*cos_t + cy*sin_t],
-                  [sin_t,  cos_t, cy - cx*sin_t - cy*cos_t]], dtype=np.float64)
+    M = np.array([[s*cos_t, -s*sin_t, cx - s*cx*cos_t + s*cy*sin_t],
+                  [s*sin_t,  s*cos_t, cy - s*cx*sin_t - s*cy*cos_t]], dtype=np.float64)
     M[0,2] += IMG/2 - cx
     M[1,2] += IMG/2 - cy
     return cv2.warpAffine(image_bgr, M, (IMG, IMG), flags=cv2.INTER_LINEAR,

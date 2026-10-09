@@ -1,4 +1,3 @@
-import Animated, { FadeIn, FadeInDown } from 'react-native-reanimated';
 import { memo, useEffect, useMemo, useState } from 'react';
 import { Check, UserPlus } from 'lucide-react-native';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -16,6 +15,8 @@ import type { AppPalette } from '../constants/theme';
 import { useAppColors } from '../theme/ThemeContext';
 import { haptic } from '../utils/haptics';
 
+export type ClassCardVariant = 'resting' | 'suggested' | 'selected';
+
 interface ClassSelectScreenProps {
   /** Pre-highlighted class id from last session (never auto-skips the picker). */
   initialSelection?: SectionId | null;
@@ -26,9 +27,10 @@ interface ClassSelectScreenProps {
 
 /**
  * Class Select — dynamic classes (docs/enroll-new-class-plan.md): one card
- * per class in the store, then the dashed "Enroll new Class" door on the
+ * per class in the store, then the dashed "Enroll new class" door on the
  * side. Check-in path: pick a class → Continue. Setup path: PIN → import a
  * DepEd E-Class Record → name/batch review → guided enrollment session.
+ * No entrance stagger. Motion on this screen: press only.
  */
 function ClassSelectScreenBase({
   initialSelection,
@@ -52,15 +54,38 @@ function ClassSelectScreenBase({
   // Classes are data — reloaded whenever the setup flow closes so a freshly
   // created class appears without a remount.
   const [classes, setClasses] = useState<ClassRecord[]>([]);
+  const [counts, setCounts] = useState<Record<string, number>>({});
   const [enrollStage, setEnrollStage] = useState<'picker' | 'gate' | 'flow' | 'session'>('picker');
   const [setupSection, setSetupSection] = useState<SectionId | null>(null);
   const hintPeriod = useMemo(() => suggestedPeriod(now), [now]);
   const activeClass = selected ? classes.find((c) => c.id === selected) : undefined;
+  const activeCount = activeClass ? counts[activeClass.id] : undefined;
 
   useEffect(() => {
     let cancelled = false;
-    dbService.getClasses().then((rows) => {
-      if (!cancelled) setClasses(rows);
+    dbService.getClasses().then(async (rows) => {
+      if (cancelled) return;
+      setClasses(rows);
+      try {
+        const entries = await Promise.all(
+          rows.map(async (record) => {
+            try {
+              const result = await dbService.getSectionEnrollmentCounts(record.id);
+              return [record.id, result.total] as const;
+            } catch {
+              return null;
+            }
+          })
+        );
+        if (cancelled) return;
+        const next: Record<string, number> = {};
+        for (const entry of entries) {
+          if (entry) next[entry[0]] = entry[1];
+        }
+        setCounts(next);
+      } catch (error) {
+        console.error('Failed to load enrollment counts:', error);
+      }
     }).catch((error) => console.error('Failed to load classes:', error));
     return () => {
       cancelled = true;
@@ -114,51 +139,54 @@ function ClassSelectScreenBase({
           <Brand />
         </View>
 
-        <Animated.Text entering={FadeIn} style={styles.eyebrow}>
-          ATTENDANCE
-        </Animated.Text>
-        <Animated.Text entering={FadeIn.delay(60)} style={styles.headline}>
-          Choose your class.
-        </Animated.Text>
-        <Animated.Text entering={FadeIn.delay(120)} style={styles.subhead}>
-          Select the session you&apos;re checking in for.
-        </Animated.Text>
+        <Text style={styles.headline}>
+          Which class is checking in
+        </Text>
+        <Text style={styles.subhead}>
+          Morning and afternoon batches keep separate records.
+        </Text>
 
         <View style={styles.cardStack} accessibilityLabel="Class selection">
-          {classes.map((record, index) => (
-            <View key={record.id} style={styles.cardCell}>
-              <ClassCard
-                record={record}
-                index={index}
-                selected={selected === record.id}
-                isHint={selected === null && record.period === hintPeriod}
-                onPress={() => {
-                  haptic.select();
-                  setSelected(record.id);
-                }}
-              />
-            </View>
-          ))}
+          {classes.map((record) => {
+            const isSelected = selected === record.id;
+            const variant: ClassCardVariant = isSelected
+              ? 'selected'
+              : (selected === null && record.period === hintPeriod ? 'suggested' : 'resting');
+            return (
+              <View key={record.id} style={styles.cardCell}>
+                <ClassCard
+                  record={record}
+                  variant={variant}
+                  total={counts[record.id]}
+                  onPress={() => {
+                    haptic.select();
+                    setSelected(record.id);
+                  }}
+                />
+              </View>
+            );
+          })}
 
           {/* The setup door: same anatomy as the class cards, dashed border
               marks it as an action rather than a class. */}
           <View style={[styles.cardCell, styles.doorCell]}>
-            <Animated.View entering={FadeInDown.delay(140 + classes.length * 60).duration(240)} style={styles.cardCellInner}>
-              <Tactile
-                onPress={() => {
-                  haptic.select();
-                  setEnrollStage('gate');
-                }}
-                style={styles.enrollNewCard}
-                accessibilityLabel="Enroll new class"
-                accessibilityRole="button"
-              >
-                <View style={styles.enrollNewIcon}>
-                  <UserPlus size={20} color={colors.primary} strokeWidth={2} />
-                </View>
-                <Text style={styles.enrollNewTitle}>Enroll new Class</Text>
-              </Tactile>
-            </Animated.View>
+            <Tactile
+              onPress={() => {
+                haptic.select();
+                setEnrollStage('gate');
+              }}
+              style={styles.enrollNewCard}
+              accessibilityLabel="Enroll new class"
+              accessibilityRole="button"
+            >
+              <View style={styles.enrollNewIcon}>
+                <UserPlus size={20} color={colors.textSecondary} strokeWidth={1.75} />
+              </View>
+              <View style={styles.enrollNewCopy}>
+                <Text style={styles.enrollNewTitle}>Enroll new class</Text>
+                <Text style={styles.enrollNewSubtitle}>Import an E-Class Record (.xlsx)</Text>
+              </View>
+            </Tactile>
           </View>
         </View>
       </ScrollView>
@@ -169,7 +197,11 @@ function ClassSelectScreenBase({
           accessibilityLiveRegion="polite"
           numberOfLines={1}
         >
-          {activeClass ? `${activeClass.name} selected` : 'Select a class to continue'}
+          {activeClass
+            ? (activeCount !== undefined
+              ? `${activeClass.name}, ${activeCount} learners. Continue to find your name.`
+              : `${activeClass.name}, Continue to find your name.`)
+            : 'Pick a class to continue.'}
         </Text>
         <Tactile
           disabled={!selected}
@@ -192,62 +224,65 @@ function ClassSelectScreenBase({
   );
 }
 
-function ClassCard({
+const ClassCard = memo(function ClassCard({
   record,
-  index,
-  selected,
-  isHint,
+  variant,
+  total,
   onPress,
 }: {
   record: ClassRecord;
-  index: number;
-  selected: boolean;
-  isHint: boolean;
+  variant: ClassCardVariant;
+  total?: number;
   onPress: () => void;
 }) {
   const colors = useAppColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const Icon = classIcon(record);
+  const isSelected = variant === 'selected';
+  const lateRule = record.mode === 'regular' ? 'late after 9:00 am.' : 'late after 12:40 pm.';
 
   return (
-    <Animated.View entering={FadeInDown.delay(140 + index * 60).duration(240)} style={styles.cardCellInner}>
-      <Tactile
-        onPress={onPress}
-        style={[
-          styles.card,
-          selected ? styles.cardSelected : styles.cardResting,
-          isHint && !selected && styles.cardHint,
-        ]}
-        accessibilityLabel={`${periodLabel(record)} ${record.name}`}
-        accessibilityRole="button"
-        accessibilityState={{ selected }}
-      >
-        <View style={styles.cardRow}>
-          <View style={[styles.iconTile, selected && styles.iconTileSelected]}>
-            {/* lucide component lookup — stable module identity, not a render-time component */}
-            {/* eslint-disable-next-line react-hooks/static-components */}
-            <Icon
-              size={20}
-              color={selected ? colors.primary : colors.textSecondary}
-              strokeWidth={2}
-            />
-          </View>
-          <View style={styles.cardCopy}>
-            <Text style={[styles.cardBadgeText, selected && styles.cardBadgeTextSelected]}>
-              {periodLabel(record)}
-            </Text>
-            <Text numberOfLines={1} style={styles.cardName}>{record.name}</Text>
-          </View>
-          {selected && (
-            <Animated.View entering={FadeIn.springify().damping(16)} style={styles.cardCheck}>
-              <Check size={14} color="#FFFFFF" strokeWidth={3} />
-            </Animated.View>
+    <Tactile
+      onPress={onPress}
+      style={[
+        styles.card,
+        isSelected ? styles.cardSelected : styles.cardResting,
+      ]}
+      accessibilityLabel={`${periodLabel(record)} ${record.name}`}
+      accessibilityRole="button"
+      accessibilityState={{ selected: isSelected }}
+    >
+      <View style={styles.cardRow}>
+        <View style={[styles.iconTile, isSelected && styles.iconTileSelected]}>
+          {/* lucide component lookup — stable module identity, not a render-time component */}
+          {/* eslint-disable-next-line react-hooks/static-components */}
+          <Icon
+            size={20}
+            color={isSelected ? colors.primary : colors.textSecondary}
+            strokeWidth={1.75}
+          />
+        </View>
+        <View style={styles.cardCopy}>
+          <Text style={[styles.cardBadgeText, isSelected && styles.cardBadgeTextSelected]}>
+            {periodLabel(record)}
+          </Text>
+          <Text numberOfLines={1} style={styles.cardName}>{record.name}</Text>
+          {total !== undefined && (
+            <Text style={styles.cardMeta}>{total} learners, {lateRule}</Text>
+          )}
+          {variant === 'suggested' && (
+            <Text style={styles.suggestedChip}>Suggested</Text>
           )}
         </View>
-      </Tactile>
-    </Animated.View>
+        {isSelected && (
+          <View style={styles.cardCheck}>
+            <Check size={14} color="#FFFFFF" strokeWidth={3} />
+          </View>
+        )}
+      </View>
+    </Tactile>
   );
-}
+});
 
 
 const makeStyles = (c: AppPalette) =>
@@ -270,11 +305,6 @@ const makeStyles = (c: AppPalette) =>
     },
     topBar: {
       marginBottom: 40,
-    },
-    eyebrow: {
-      ...Type.micro,
-      color: c.primary,
-      letterSpacing: 1.2,
     },
     headline: {
       ...Type.display,
@@ -309,9 +339,6 @@ const makeStyles = (c: AppPalette) =>
       flexBasis: 250,
       maxWidth: 320,
     },
-    cardCellInner: {
-      flex: 1,
-    },
     card: {
       borderRadius: BorderRadius.xl,
       padding: 20,
@@ -325,18 +352,18 @@ const makeStyles = (c: AppPalette) =>
       gap: 14,
       flex: 1,
     },
-    // Clay depth IS state: unselected cards rest, the selected card lifts
-    // (same key light as the roster slabs), hint cards breathe slightly.
+    // Resting cards sit on the surface with a hairline edge; the selected
+    // card is a tint wash with a 2px tint ring (RN has no inset shadow).
     cardResting: {
       backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.hairline,
       ...Shadows.card,
     },
     cardSelected: {
       backgroundColor: c.primaryTint,
-      ...Shadows.raised,
-    },
-    cardHint: {
-      opacity: 0.88,
+      borderWidth: 2,
+      borderColor: c.tintRing,
     },
     iconTile: {
       width: 44,
@@ -344,10 +371,13 @@ const makeStyles = (c: AppPalette) =>
       borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: c.primaryTint,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.hairline,
     },
     iconTileSelected: {
       backgroundColor: c.surface,
+      borderColor: 'transparent',
     },
     cardCopy: {
       flex: 1,
@@ -380,6 +410,26 @@ const makeStyles = (c: AppPalette) =>
       color: c.text,
       marginTop: 2,
     },
+    cardMeta: {
+      fontSize: 13,
+      fontWeight: '500',
+      color: c.textSecondary,
+      marginTop: 4,
+    },
+    suggestedChip: {
+      alignSelf: 'flex-start',
+      marginTop: 6,
+      paddingVertical: 3,
+      paddingHorizontal: 8,
+      borderRadius: 999,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.hairline,
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 0.4,
+      color: c.textSecondary,
+    },
     enrollNewCard: {
       borderRadius: BorderRadius.xl,
       padding: 20,
@@ -399,7 +449,13 @@ const makeStyles = (c: AppPalette) =>
       borderRadius: 14,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: c.primaryTint,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.hairline,
+    },
+    enrollNewCopy: {
+      flex: 1,
+      minWidth: 0,
     },
     enrollNewTitle: {
       fontSize: 18,
@@ -407,6 +463,11 @@ const makeStyles = (c: AppPalette) =>
       letterSpacing: -0.4,
       color: c.text,
       flexShrink: 1,
+    },
+    enrollNewSubtitle: {
+      fontSize: 13,
+      color: c.textSecondary,
+      marginTop: 3,
     },
     footer: {
       paddingHorizontal: 20,

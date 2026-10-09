@@ -24,10 +24,26 @@ export interface PalmBridgeResult {
   roiUri?: string;
 }
 
+/**
+ * Caller-owned cleanup for the ROI file returned by analyzePalmImage.
+ */
 export const deleteRoiFile = (roiUri?: string): void => {
   if (roiUri) {
     FileSystem.deleteAsync(roiUri, { idempotent: true }).catch(() => {});
   }
+};
+
+/**
+ * Reset the two-strike quality streak (docs/bugfix-round-2.md B4).
+ *
+ * The counter is MODULE state, so without this a quality reject in one flow
+ * (a teacher's enrollment attempt) would soften the NEXT capture in an
+ * unrelated flow (a student's check-in), which is a silent threshold change
+ * nobody asked for. Capture screens call this when a session opens so the
+ * streak belongs to one session, not to the app lifetime.
+ */
+export const resetPalmQualityStreak = (): void => {
+  consecutiveQualityRejects = 0;
 };
 
 /**
@@ -59,15 +75,20 @@ export const analyzePalmImage = async (imageUri: string): Promise<PalmBridgeResu
       return { success: false, error: 'No palm ROI returned' };
     }
 
-    // Debug: persist last captured ROI for offline analysis
-    try {
-      await FileSystem.writeAsStringAsync(
-        `${FileSystem.cacheDirectory}palm_debug_last.jpg`,
-        roiResult.roiBase64,
-        { encoding: FileSystem.EncodingType.Base64 }
-      );
-    } catch (debugErr) {
-      console.warn('Debug ROI save failed:', debugErr);
+    // Debug: persist last captured ROI for offline analysis. DEV-ONLY — a
+    // release build must not leave a palm image on the device (the vault
+    // stance is "nothing leaves until you export"; an always-on cache artifact
+    // contradicts it). See docs/bugfix-round-2.md B2.
+    if (__DEV__) {
+      try {
+        await FileSystem.writeAsStringAsync(
+          `${FileSystem.cacheDirectory}palm_debug_last.jpg`,
+          roiResult.roiBase64,
+          { encoding: FileSystem.EncodingType.Base64 }
+        );
+      } catch (debugErr) {
+        console.warn('Debug ROI save failed:', debugErr);
+      }
     }
 
     // Persist the ROI so the TFLite service can read it as a file, then clean up.

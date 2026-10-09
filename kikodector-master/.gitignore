@@ -63,9 +63,13 @@ roster*.csv
 src/config/localStudents.ts
 src/config/rosterData.ts
 betelgeuse-embeddings*.json
-assets/betelgeuse-palm-templates.json
-facenet-processing-list.json
 betelgeuse-attendance-table.md
+facenet-processing-list.json
+assets/betelgeuse-*.json
+assets/facenet512.h5
+docs/palm-v2-eval/**/*.raw
+docs/palm-v2-eval/**/*.pycode
+docs/palm-v2-eval/pre-crop-fix/overlays/
 mediapipe-samples/
 **/.gradle/
 **/build/
@@ -80,3 +84,18 @@ scripts/__pycache__/
 *.log
 .venv/
 Kikodector_Source.zip
+
+# test fixtures the harnesses GENERATE (see tests/*.test.js)
+tests/filled-ecr.xlsx
+tests/garbage.xlsx
+
+# device DB snapshots + inspection screenshots. shots/aura.db holds 52 real
+# learner names + LRNs (vaults were NULL on that capture, but the roster is
+# PII regardless) — a SQLite file never belongs in git.
+shots/
+
+# scratch harnesses superseded by tests/ (B6). The palm repro/validation
+# scripts are NOT here — they were promoted to scripts/ so the reproduce
+# steps in docs/bugfix-palm-crop-hub.md keep working.
+.zcode-tmp/
+.zcode-tmp/__pycache__/

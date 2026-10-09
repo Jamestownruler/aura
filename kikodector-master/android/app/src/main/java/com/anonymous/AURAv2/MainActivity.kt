@@ -1,4 +1,4 @@
-package com.anonymous.AURA
+package com.anonymous.AURAv2
 import expo.modules.splashscreen.SplashScreenManager
 
 import android.os.Build

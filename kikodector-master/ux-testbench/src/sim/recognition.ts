@@ -36,7 +36,7 @@ export function produceFaceScan(hasTemplate: boolean, threshold: number, outcome
   if (outcome === 'random' && Math.random() < 0.1) {
     const gates = [
       'Move a little closer',
-      'Too close — step back a bit',
+      'Too close. Step back a bit.',
       'Center your face in the frame',
     ];
     return { kind: 'gate_rejected', message: gates[Math.floor(Math.random() * gates.length)] };

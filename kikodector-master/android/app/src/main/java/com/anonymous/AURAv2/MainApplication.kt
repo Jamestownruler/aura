@@ -1,4 +1,5 @@
-package com.anonymous.AURA
+package com.anonymous.AURAv2
+import com.margelo.nitro.aura.auraOnLoad
 
 import android.app.Application
 import android.content.res.Configuration
@@ -10,7 +11,6 @@ import com.facebook.react.ReactPackage
 import com.facebook.react.ReactHost
 import com.facebook.react.common.ReleaseLevel
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint
-import com.margelo.nitro.aura.auraOnLoad
 
 import expo.modules.ApplicationLifecycleDispatcher
 import expo.modules.ExpoReactHostFactory
@@ -38,7 +38,7 @@ class MainApplication : Application(), ReactApplication {
       ReleaseLevel.STABLE
     }
     loadReactNative(this)
-    // After SoLoader.init: register FaceFrameDetector / PalmFrameDetector HybridObjects.
+
     auraOnLoad.initializeNative()
     ApplicationLifecycleDispatcher.onApplicationCreate(this)
   }

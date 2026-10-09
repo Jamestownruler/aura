@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, Check, CircleCheck, ShieldAlert, ShieldCheck, Sparkles, X } from 'lucide-react';
-import { Avatar, Brand, Glass } from '../components/atoms';
+import { Avatar, Brand } from '../components/atoms';
 import type { Biometric, Student } from '../components/atoms';
 import { AUTO_RETURN_SECONDS } from '../theme/tokens';
 import { useThemeMode } from '../theme/ThemeContext';
@@ -8,6 +8,9 @@ import { useThemeMode } from '../theme/ThemeContext';
 /**
  * Ports of src/screens/SuccessScreen.tsx and ErrorScreen.tsx — 6s auto-return
  * with the depleting bar; Done/Try Again still work instantly.
+ * The result circle keeps its pop-in (completion feedback, the one
+ * motivated animation on these screens). Receipts use plain surface
+ * plus hairline, never stacked glass.
  */
 
 function useAutoReturn(seconds: number, onReturn: () => void) {
@@ -43,27 +46,27 @@ export function SuccessScreen({ student, biometric, late, onDone }: {
       </div>
       <div className="result-body">
         <div className={`result-circle ${late ? 'danger' : 'success'} pop-in`}>
-          <CircleCheck size={52} />
-          <div className="result-sparkle"><Sparkles size={17} /></div>
+          <CircleCheck size={52} strokeWidth={1.75} />
+          <div className="result-sparkle"><Sparkles size={17} strokeWidth={1.75} /></div>
         </div>
         <div className={`result-eyebrow ${late ? 'danger' : 'success'}`}>
-          {late ? 'LATE ATTENDANCE RECORDED' : 'ATTENDANCE RECORDED'}
+          {late ? 'Checked in late' : 'Checked in on time'}
         </div>
         <div className="result-title">{late ? 'Recorded as late.' : "You're checked in."}</div>
         <div className="result-subtitle">
-          {biometric === 'face' ? 'Face attendance confirmed' : 'Palm attendance recorded'}
+          {biometric === 'face' ? 'Face check confirmed' : 'Palm check confirmed'}
         </div>
-        <Glass className="result-card">
+        <div className="result-receipt">
           <Avatar student={student} />
           <div className="student-copy">
             <div className="student-name">{student.name}</div>
             <div className="student-id">LRN {student.id}</div>
           </div>
           <Check size={20} style={{ color }} />
-        </Glass>
+        </div>
       </div>
       <button type="button" className={`done-button ${late ? 'danger' : 'success'}`} onClick={onDone} aria-label="Back to home">
-        See you! · {secondsLeft}s
+        Done ({secondsLeft}s)
       </button>
       <div className={`bar-track ${late ? 'danger' : 'success'}`}>
         <div className={`bar-fill ${late ? 'danger' : 'success'}`} />
@@ -88,30 +91,30 @@ export function ErrorScreen({ biometric, onRetry, onAutoReturn }: {
       </div>
       <div className="result-body" style={{ marginTop: -34 }}>
         <div className="result-circle danger pop-in">
-          <AlertCircle size={52} />
-          <div className="result-sparkle"><X size={17} /></div>
+          <AlertCircle size={52} strokeWidth={1.75} />
+          <div className="result-sparkle"><X size={17} strokeWidth={1.75} /></div>
         </div>
-        <div className="result-eyebrow danger" style={{ marginTop: 28 }}>RECOGNITION FAILED</div>
-        <div className="result-title" style={{ marginTop: 6 }}>We couldn't recognize you.</div>
+        <div className="result-eyebrow danger" style={{ marginTop: 28 }}>Not recognized</div>
+        <div className="result-title" style={{ marginTop: 6 }}>We could not match that scan.</div>
         <div className="result-subtitle">
           {biometric === 'face'
-            ? "Face scan didn't match — face the camera in good light and try again"
-            : 'Palm scan didn\'t match — hold your palm steady in good light and try again'}
+            ? 'Face the camera in good light and try again.'
+            : 'Hold your palm steady in good light and try again.'}
         </div>
-        <Glass className="result-card tips">
-          <div className="tip-icon"><AlertCircle size={20} /></div>
+        <div className="result-tips">
+          <div className="tip-icon"><AlertCircle size={20} strokeWidth={1.75} /></div>
           <div className="tip-copy">
-            <div className="tip-title">Tips for better recognition</div>
+            <div className="tip-title">Tips for a better scan</div>
             <div className="tip-text">
               {biometric === 'face'
-                ? 'Ensure good lighting and face the camera directly'
-                : 'Position your palm clearly within the frame'}
+                ? 'Good lighting, face the camera directly.'
+                : 'Hold your palm flat inside the frame.'}
             </div>
           </div>
-        </Glass>
+        </div>
       </div>
       <button type="button" className="done-button danger" onClick={onRetry} aria-label="Try scanning again">
-        Try Again
+        Try again
       </button>
       <button type="button" className="secondary-home" onClick={onAutoReturn} aria-label="Back to home">
         Back to home

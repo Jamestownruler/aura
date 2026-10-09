@@ -22,39 +22,46 @@ export function BiometricChoiceScreen({ student, onBack, onChoose }: {
     onChoose('face');
   };
 
+  const faceAvail = student.hasFace ? 'Face template saved.' : 'No face template, manual check-in.';
+  const palmAvail = student.hasPalm ? 'Palm template saved.' : 'No palm template, manual check-in.';
+
   return (
     <div className="screen">
       <div className="capture-header">
         <BackButton onClick={onBack} />
-        <span className="capture-header-title">Select biometric</span>
+        <span className="capture-header-title">Check in as {student.name.split(',')[0].trim()}</span>
         <div className="header-spacer" />
       </div>
       <div className="centered-intro">
         <Avatar student={student} />
         <div className="choice-title">{student.name}</div>
-        <div className="choice-subtitle">Choose how you want to check in.</div>
+        <div className="choice-subtitle">Pick how to check in.</div>
       </div>
       <div className="choice-stack">
         <Tactile
+          variant="card"
           className={loadingFace ? 'busy' : ''}
           disabled={loadingFace}
           ariaLabel="Check in with face"
           onClick={handleFaceChoice}
         >
-          <Glass className="choice-card">
-            <div className="choice-icon"><ScanFace size={27} /></div>
+          <Glass className="choice-card" aria-busy={loadingFace}>
+            <div className="choice-icon"><ScanFace size={27} strokeWidth={1.75} /></div>
             <div className="choice-copy">
-              <div className="choice-label">Face attendance</div>
-              <div className="choice-detail">{loadingFace ? 'Loading face model...' : 'Look at the camera to verify.'}</div>
+              <div className="choice-label">Face check-in</div>
+              <div className="choice-detail">{loadingFace ? 'Loading face model. One moment.' : 'Look at the camera to verify.'}</div>
+              <div className={`choice-avail ${student.hasFace ? '' : 'missing'}`}>{faceAvail}</div>
             </div>
+            {loadingFace && <div className="spinner" aria-hidden style={{ borderTopColor: 'var(--primary)' }} />}
           </Glass>
         </Tactile>
-        <Tactile ariaLabel="Check in with palm" onClick={() => { haptic.select(); onChoose('palm'); }}>
+        <Tactile variant="card" ariaLabel="Check in with palm" onClick={() => { haptic.select(); onChoose('palm'); }}>
           <Glass className="choice-card">
-            <div className="choice-icon"><Hand size={27} /></div>
+            <div className="choice-icon"><Hand size={27} strokeWidth={1.75} /></div>
             <div className="choice-copy">
-              <div className="choice-label">Palm attendance</div>
+              <div className="choice-label">Palm check-in</div>
               <div className="choice-detail">Hold your palm over the guide.</div>
+              <div className={`choice-avail ${student.hasPalm ? '' : 'missing'}`}>{palmAvail}</div>
             </div>
           </Glass>
         </Tactile>

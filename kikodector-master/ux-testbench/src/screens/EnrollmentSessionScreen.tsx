@@ -56,7 +56,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
     }
     const provided = addLrn.trim();
     if (provided && !/^\d{12}$/.test(provided)) {
-      alert('LRNs are 12 digits — leave the field empty to auto-generate one.');
+      alert('LRNs are 12 digits. Leave the field empty to auto-generate one.');
       return;
     }
     const key = normalizeName(trimmed);
@@ -216,9 +216,9 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
       </div>
 
       <div className="session-scroll">
-        <div className="progress-card fade-down">
+        <div className="progress-card">
           <div className="progress-count">{enrolledCount} of {students.length} enrolled</div>
-          <div className="progress-detail">{doneCount} with both face and palm · {enrolledCount - doneCount} partial</div>
+          <div className="progress-detail">{doneCount} with face and palm, {enrolledCount - doneCount} partial.</div>
           {students.length > 0 && (
             <div className="progress-track">
               <div className="progress-fill" style={{ flex: enrolledCount / students.length }} />
@@ -248,7 +248,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
         </Tactile>
 
         {loaded && nextStudent && (
-          <div className="fade-in">
+          <div>
             <Tactile
               className="next-card"
               onClick={() => { haptic.select(); setCaptureFor(nextStudent.id); }}
@@ -290,12 +290,12 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
                 <div className="empty-state">
                   <div className="empty-text">
                     {students.length === 0
-                      ? 'No students in this class yet — import the roster first.'
+                      ? 'No students in this class yet. Import the roster first.'
                       : 'No student matches that search.'}
                   </div>
                 </div>
               )}
-              {filtered.map((student, index) => {
+              {filtered.map((student) => {
                 const done = student.hasFace && student.hasPalm;
                 const partial = student.hasFace || student.hasPalm;
                 return (
@@ -303,9 +303,9 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
                     key={student.id}
                     onClick={() => { haptic.select(); setCaptureFor(student.id); }}
                     className={`student-row ${done ? 'settled' : 'raised'}`}
-                    ariaLabel={`Enroll ${student.name}${done ? ' — complete' : partial ? ' — partial' : ''}`}
+                    ariaLabel={`Enroll ${student.name}${done ? ', complete' : partial ? ', partial' : ''}`}
                   >
-                    <div className="row-inner fade-down" style={{ animationDelay: `${Math.min(index * 25, 250)}ms` }}>
+                    <div className="row-inner">
                       <Avatar student={student} small />
                       <div className="student-copy">
                         <div className={`student-name ${done ? 'logged' : ''}`}>{student.name}</div>
@@ -355,7 +355,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
               className="text-input"
               value={addLrn}
               onChange={(e) => setAddLrn(e.target.value)}
-              placeholder="12 digits — leave empty to auto-generate"
+              placeholder="12 digits. Leave empty to auto-generate"
               inputMode="numeric"
               maxLength={12}
             />
@@ -547,14 +547,14 @@ function ImportPreviewOverlay({ preview, section, sectionName, busy, onCommit, o
         </div>
 
         {preview.students.length > 0 && adoptedCount > 0 && (
-          <div className="preview-meta">{adoptedCount} already enrolled — their records will be kept.</div>
+          <div className="preview-meta">{adoptedCount} already enrolled. Their records will be kept.</div>
         )}
         {preview.warnings.map((warning) => (
           <div key={warning} className="preview-warn">{warning}</div>
         ))}
         {preview.students.length === 0 && (
           <div className="preview-warn">
-            This template is empty — fill the MALE/FEMALE names in the INPUT DATA sheet first.
+            This template is empty. Fill the MALE/FEMALE names in the INPUT DATA sheet first.
           </div>
         )}
 

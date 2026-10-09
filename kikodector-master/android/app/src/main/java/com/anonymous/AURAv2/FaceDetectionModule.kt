@@ -1,4 +1,4 @@
-package com.anonymous.AURA
+package com.anonymous.AURAv2
 
 import android.util.Base64
 import android.util.Log

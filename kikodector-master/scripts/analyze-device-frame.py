@@ -40,7 +40,10 @@ def extract_roi(image_bgr, lms, offset=90.0):
     palm_w = float(np.linalg.norm(pts[5]-pts[17]))
     cx, cy = (wrist[0]+mid[0])/2, (wrist[1]+mid[1])/2
     phi = np.degrees(np.arctan2(mid[1]-wrist[1], mid[0]-wrist[0]))
-    M = cv2.getRotationMatrix2D((cx, cy), phi+offset, 1.0)
+    # 2026-09-21: match the FIXED app crop (docs/bugfix-palm-crop-hub.md) —
+    # scale the 2.4*palm_w square into the IMG canvas. Was 1.0 (patch geometry).
+    side = max(2.4 * palm_w, 32.0)
+    M = cv2.getRotationMatrix2D((cx, cy), phi+offset, IMG / side)
     M[0,2] += IMG/2 - cx; M[1,2] += IMG/2 - cy
     return cv2.warpAffine(image_bgr, M, (IMG, IMG), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
 

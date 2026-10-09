@@ -133,12 +133,11 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
 
   return (
     <div className="menu-scroll">
-      <div className="menu-intro fade-down">
-        <div className="menu-eyebrow">DATA PROTECTION</div>
+      <div className="menu-intro">
         <div className="menu-headline">Manage what AuRA stores on this device.</div>
       </div>
 
-      <div className="fade-down" style={{ animationDelay: '30ms' }}>
+      <div>
         <Tactile className="menu-press" onClick={onChangePin} ariaLabel="Change PIN">
           <div className="menu-row">
             <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}><KeyRound size={21} color="var(--primary)" /></div>
@@ -256,7 +255,7 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
         </div>
       </div>
 
-      <div className="fade-down" style={{ animationDelay: '60ms' }}>
+      <div>
         <Glass className="privacy-card">
           <div className="privacy-title">Privacy note</div>
           <div className="privacy-text">
@@ -318,8 +317,7 @@ function DeleteStage({ onBack, alert }: {
   return (
     <div className="delete-wrap">
       <div className="delete-scroll">
-        <div className="menu-intro fade-down">
-          <div className="menu-eyebrow">DATA PROTECTION</div>
+        <div className="menu-intro">
           <div className="menu-headline">Select a student to remove their records.</div>
         </div>
 
@@ -408,8 +406,7 @@ function DateStage({ settings, setSettings, onBack }: {
 
   return (
     <div className="menu-scroll">
-      <div className="menu-intro fade-down">
-        <div className="menu-eyebrow">DATA PROTECTION</div>
+      <div className="menu-intro">
         <div className="menu-headline">Auto-clear this device at the end of the school year.</div>
       </div>
 

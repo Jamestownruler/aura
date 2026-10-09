@@ -38,11 +38,17 @@ export const Semantic = {
   dangerTint: 'rgba(220, 38, 38, 0.10)',
 } as const;
 
-/** App-level role assignments — components read THESE, never raw ramps. */
+/**
+ * App-level role assignments — components read THESE, never raw ramps.
+ * Lock: tint (primaryTint) means selected/active ONLY, never a resting tile.
+ * Resting tiles are surface + hairline. Selected = tint wash + tintRing.
+ */
 export const AppColors = {  // brand / actions
   primary: Aurora[600],
   primaryPressed: Aurora[700],
   primaryTint: Aurora[100],
+  /** Selected-state ring (2px). Light: clay-600; dark: brightened for contrast. */
+  tintRing: Aurora[600],
 
   // surfaces
   background: Neutral.n50,
@@ -107,8 +113,14 @@ export const Shadows = {
 } as const;
 
 // ------------------------------------------------------------ typography
+// Scale: display 34/800/tight (welcome mark only), headline 28-30/800,
+// title 20-22/700, body 15-17/1.5/neutral, footnote=caption 13,
+// caps label=micro 11, uppercase only inside the eyebrow budget.
+// Body never takes negative tracking. System font stack, no serif on kiosk.
 export const Type = {
   display: { fontSize: 30, fontWeight: '800' as const, letterSpacing: -1.0 },
+  /** Welcome AuRA mark only. */
+  welcome: { fontSize: 34, fontWeight: '800' as const, letterSpacing: -0.75 },
   title: { fontSize: 20, fontWeight: '700' as const, letterSpacing: -0.4 },
   headline: { fontSize: 17, fontWeight: '700' as const, letterSpacing: -0.3 },
   body: { fontSize: 15, fontWeight: '400' as const },
@@ -143,10 +155,18 @@ export const Spacing = {
 export const AppSpacing = Spacing;
 
 // --------------------------------------------------------- motion tokens
+// Press responds on pointer-down within pressMs (apple-design §1).
+// Screen switches: instant state + screenFadeMs cross-fade max.
+// No staggered entrances. Springs exist only for sheet/slider drags
+// (critically damped); press-in is timing, release is gentle spring.
 export const Motion = {
   springSnappy: { damping: 18, stiffness: 320, mass: 0.9 },
   springGentle: { damping: 20, stiffness: 180, mass: 1 },
   pressScale: 0.97,
+  /** Pointer-down highlight budget in ms. */
+  pressMs: 100,
+  /** Screen-switch cross-fade ceiling in ms. */
+  screenFadeMs: 150,
   staggerMs: 30,
 } as const;
 
@@ -199,7 +219,8 @@ export const DarkAppColors: AppPalette = {
   // brand / actions (brightened one step for dark surfaces)
   primary: Aurora[500],
   primaryPressed: Aurora[600],
-  primaryTint: 'rgba(110, 110, 232, 0.22)',
+  primaryTint: 'rgba(110, 110, 232, 0.32)',
+  tintRing: '#8F8FF0',
 
   // surfaces
   background: Neutral.stage,

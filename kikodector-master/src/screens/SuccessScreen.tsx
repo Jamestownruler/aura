@@ -1,12 +1,12 @@
 import { Check, CircleCheck, ShieldCheck, Sparkles } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import Reanimated, { ZoomIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { AppPalette } from '../constants/theme';
 import { useAppColors, useThemeMode } from '../theme/ThemeContext';
 import { Avatar } from '../components/ui/Avatar';
 import { Brand } from '../components/ui/Brand';
-import { Glass } from '../components/ui/Glass';
 import { Biometric, Student } from '../types/attendance';
 
 // Contactless flow: the student walks away after this screen; it returns to
@@ -61,32 +61,32 @@ export function SuccessScreen({ student, biometric, late, matchScore, matchBar, 
     <SafeAreaView style={styles.plainScreen}>
       <View style={styles.successTop}>
         <Brand scheme={mode === 'dark' ? 'aurora' : 'light'}/>
-        <ShieldCheck size={21} color={color}/>
+        <ShieldCheck size={21} color={color} strokeWidth={1.75}/>
       </View>
       <View style={styles.successBody}>
-        <View style={[styles.successCircle, { backgroundColor: circleBackground }]}>
-          <CircleCheck size={52} color={color}/>
+        <Reanimated.View entering={ZoomIn.duration(420)} style={[styles.successCircle, { backgroundColor: circleBackground }]}>
+          <CircleCheck size={52} color={color} strokeWidth={1.75}/>
           <View style={styles.sparkle}>
-            <Sparkles size={17} color={color}/>
+            <Sparkles size={17} color={color} strokeWidth={1.75}/>
           </View>
-        </View>
+        </Reanimated.View>
         <Text style={[styles.successEyebrow, { color }]}>
-          {late ? "LATE ATTENDANCE RECORDED" : "ATTENDANCE RECORDED"}
+          {late ? "Checked in late" : "Checked in on time"}
         </Text>
         <Text style={styles.successTitle}>
           {late ? "Recorded as late." : "You're checked in."}
         </Text>
         <Text style={styles.successSubtitle}>
-          {biometric === "face" ? "Face attendance confirmed" : "Palm attendance recorded"}
+          {biometric === "face" ? "Face check confirmed." : "Palm check confirmed."}
         </Text>
-        <Glass style={styles.successCard}>
+        <View style={styles.successCard}>
           <Avatar student={student}/>
           <View style={styles.studentCopy}>
             <Text style={styles.studentName}>{student.name}</Text>
             <Text style={styles.studentId}>LRN {student.id}</Text>
           </View>
-          <Check size={20} color={color}/>
-        </Glass>
+          <Check size={20} color={color} strokeWidth={1.75}/>
+        </View>
       </View>
       <Pressable
         onPress={onDone}
@@ -94,7 +94,7 @@ export function SuccessScreen({ student, biometric, late, matchScore, matchBar, 
         accessibilityLabel="Back to home"
         accessibilityRole="button"
       >
-        <Text style={styles.doneButtonText}>See you! · {secondsLeft}s</Text>
+        <Text style={styles.doneButtonText}>Done ({secondsLeft}s)</Text>
       </Pressable>
       <View style={[styles.barTrack, { backgroundColor: late ? 'rgba(220, 38, 38, 0.15)' : 'rgba(22, 163, 74, 0.15)' }]}>
         <Animated.View
@@ -180,6 +180,9 @@ const makeStyles = (c: AppPalette) =>
     alignItems: 'center',
     gap: 12,
     marginTop: 24,
+    backgroundColor: c.surface,
+    borderWidth: 1,
+    borderColor: c.hairline,
   },
   studentCopy: {
     flex: 1,

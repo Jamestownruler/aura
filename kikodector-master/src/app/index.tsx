@@ -11,6 +11,7 @@ import {
 import { BiometricChoiceScreen } from '@/screens/BiometricChoiceScreen';
 import { CaptureScreen } from '@/screens/CaptureScreen';
 import { ClassSelectScreen } from '@/screens/ClassSelectScreen';
+import { WelcomeScreen } from '@/screens/WelcomeScreen';
 import { ErrorScreen } from '@/screens/ErrorScreen';
 import { ExportScreen } from '@/screens/ExportScreen';
 import { HomeScreen } from '@/screens/HomeScreen';
@@ -44,7 +45,9 @@ function AppShell() {
   const [mode, setMode] = useState<Mode>("regular");
   const [selected, setSelected] = useState<Student | null>(null);
   const [records, setRecords] = useState<CheckIn[]>([]);
-  const [screen, setScreen] = useState<Screen>("select");
+  const [screen, setScreen] = useState<Screen>("welcome");
+  // Where Settings returns to — Welcome has its own door, everything else home.
+  const [settingsReturn, setSettingsReturn] = useState<Screen>("select");
   const [biometric, setBiometric] = useState<Biometric>("face");
   const [roster, setRoster] = useState<Student[]>([]);
   const [demoOpen, setDemoOpen] = useState(false);
@@ -61,14 +64,18 @@ function AppShell() {
   const [lastSection, setLastSection] = useState<SectionId | null>(null);
 
   // Load remembered class (pre-highlight only — the picker is never skipped)
-  // when the app boots into Class Select.
+  // and skip first-touch onboarding once it has been shown.
   useEffect(() => {
     let cancelled = false;
     storageService
       .loadSettings()
       .then((saved) => {
-        if (!cancelled && saved.lastSection) {
+        if (cancelled) return;
+        if (saved.lastSection) {
           setLastSection(saved.lastSection);
+        }
+        if (saved.welcomeShown) {
+          setScreen("select");
         }
       })
       .catch((error) => console.error('Failed to load last class:', error));
@@ -198,7 +205,14 @@ function AppShell() {
     if (selected) setScreen('biometric');
   }, [selected]);
   const onExport = useCallback(() => setScreen('export'), []);
-  const onSettings = useCallback(() => setScreen('settings'), []);
+  const onSettings = useCallback(() => {
+    setSettingsReturn('home');
+    setScreen('settings');
+  }, []);
+  const onWelcomeSettings = useCallback(() => {
+    setSettingsReturn('welcome');
+    setScreen('settings');
+  }, []);
   const onSwitchClass = useCallback(() => {
     haptic.select();
     setSelected(null);
@@ -324,6 +338,12 @@ function AppShell() {
   return (
     <SafeAreaView style={[styles.app, { backgroundColor: colors.background }]}>
       <StatusBar barStyle={themeMode === 'dark' ? 'light-content' : 'dark-content'}/>
+      {screen === "welcome" && (
+        <WelcomeScreen
+          onContinue={() => setScreen("select")}
+          onSettings={onWelcomeSettings}
+        />
+      )}
       {screen === "select" && (
         <ClassSelectScreen
           initialSelection={lastSection}
@@ -406,7 +426,7 @@ function AppShell() {
       )}
       {screen === "settings" && (
         <SettingsScreen
-          onBack={() => setScreen("home")}
+          onBack={() => setScreen(settingsReturn)}
         />
       )}
       <DemoThresholdSheet

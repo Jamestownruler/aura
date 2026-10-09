@@ -34,16 +34,20 @@ export interface RecognitionResult {
 }
 
 /**
- * Tactile — spring-press wrapper (scale 0.97 on press, spring back). Every
- * tappable surface uses it, matching the native press personality.
+ * Tactile — press wrapper (highlight on pointer-down, scale 0.97 in 100ms).
+ * Variants carry radius and role so styling stays explicit:
+ * primary (main CTA), quiet (text-like), row (list rows), card (grids).
+ * Haptic fires on commit (click), never on pointer-down. Targets are 44px min.
  */
+export type TactileVariant = 'primary' | 'quiet' | 'row' | 'card' | 'plain';
 export function Tactile({
-  children, onClick, disabled, className, style, ariaLabel, ariaSelected, hapticOn = true,
+  children, onClick, disabled, className, variant = 'plain', style, ariaLabel, ariaSelected, hapticOn = true,
 }: {
   children: ReactNode;
   onClick?: () => void;
   disabled?: boolean;
   className?: string;
+  variant?: TactileVariant;
   style?: CSSProperties;
   ariaLabel?: string;
   ariaSelected?: boolean;
@@ -52,7 +56,7 @@ export function Tactile({
   return (
     <button
       type="button"
-      className={`tactile ${className ?? ''}`}
+      className={`tactile tactile-${variant} ${className ?? ''}`}
       style={style}
       disabled={disabled}
       aria-label={ariaLabel}
@@ -64,6 +68,12 @@ export function Tactile({
   );
 }
 
+/**
+ * Glass — restricted to floating surfaces over scrolled content
+ * (roster container, sheets, overlays). Receipts and tips use plain
+ * surface plus hairline (result-receipt, result-tips) so translucency
+ * never stacks. Has a solid fallback under reduced transparency.
+ */
 export function Glass({ children, className, style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
   return (
     <div className={`glass ${className ?? ''}`} style={style}>
