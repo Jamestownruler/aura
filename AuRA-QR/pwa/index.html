@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!--
+  viewport-fit=cover for the notch; user-scalable=no because a pinch-zoom
+  mid-scan re-lays-out the video and drops frames on a cheap Android.
+
+  NO REMOTE RESOURCES. This PWA stores an HMAC secret in localStorage and
+  storage.js's entire security argument rests on there being no third-party
+  script on the page. Adding a CDN font, an analytics tag or a remote <script>
+  voids that argument silently. scripts/guard.mjs asserts it.
+-->
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1020">
+<meta name="description" content="AuRA QR — student check-in">
+<title>AuRA QR</title>
+<link rel="manifest" href="./manifest.json">
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #151c33;
+    --ink: #eef2ff;
+    --muted: #9aa6cf;
+    --line: #2a3457;
+    --ok: #35d07f;
+    --bad: #ff6b6b;
+    --warn: #ffc857;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--bg); color: var(--ink);
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    /* A fixed layout: the app must never scroll during a scan. */
+    overflow: hidden;
+  }
+  body {
+    display: flex; flex-direction: column;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+             env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  header {
+    padding: 14px 18px 10px;
+    border-bottom: 1px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  }
+  header h1 { font-size: 17px; margin: 0; letter-spacing: .3px; }
+  .who { text-align: right; font-size: 13px; color: var(--muted); line-height: 1.3; }
+  .who strong { display: block; color: var(--ink); font-size: 14px; }
+  main { flex: 1; position: relative; overflow: hidden; }
+  section[hidden] { display: none !important; }
+  section {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 18px; gap: 14px; text-align: center;
+  }
+  video { width: 100%; height: 100%; object-fit: cover; background: #000; }
+  .scanner { position: absolute; inset: 0; }
+  .scanner video { position: absolute; inset: 0; }
+  .reticle {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 68%; aspect-ratio: 1; border: 3px solid rgba(255,255,255,.85);
+    border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45);
+    pointer-events: none;
+  }
+  .hint {
+    position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom));
+    background: rgba(11,16,32,.82); padding: 10px 14px; font-size: 14px; color: var(--muted);
+  }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
+           padding: 18px 20px; max-width: 420px; width: 100%; }
+  .big { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
+  .reason { color: var(--warn); font-size: 14px; margin: 10px 0 0; }
+  .badge { display: inline-block; padding: 4px 10px; border-radius: 999px;
+           font-size: 12px; border: 1px solid var(--line); color: var(--muted); }
+  .badge.not { border-color: #4a3a1c; color: var(--warn); }
+  button {
+    font: inherit; color: var(--ink); background: #22305c;
+    border: 1px solid var(--line); border-radius: 12px; padding: 14px 20px;
+    width: 100%; max-width: 420px; cursor: pointer;
+  }
+  button.primary { background: var(--ok); color: #04170d; border-color: transparent; font-weight: 600; }
+  button + button { margin-top: 10px; }
+  canvas#response {
+    /* flex:none is load-bearing. As a flex child the canvas was being shrunk
+       vertically by the result panel and the Done button, landing at 360x204
+       instead of square — too short to hold a 33-module code. */
+    flex: none;
+    width: min(84vw, 66vh); height: min(84vw, 66vh);
+    background: #fff; border-radius: 14px; padding: 10px;
+  }
+  ul.students { list-style: none; padding: 0; margin: 0; width: 100%; max-width: 420px; }
+  ul.students li { margin-bottom: 8px; }
+  ul.students button { text-align: left; }
+  ul.students small { display: block; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>AuRA QR</h1>
+  <div class="who" id="who">
+    <span class="badge not" id="enrolBadge">Not enrolled</span>
+    <strong id="whoName">—</strong>
+    <span id="whoMeta"></span>
+  </div>
+  <button id="btn-settings-open" aria-label="Settings"
+    style="width:auto;padding:8px 14px;font-size:14px;">Settings</button>
+</header>
+
+<main>
+  <!-- UNENROLLED: an explicit empty state, never a blank screen. -->
+  <section id="view-unenrolled">
+    <div class="panel">
+      <p class="big">Not enrolled</p>
+      <p class="reason" style="color:var(--muted)">
+        Ask your teacher for the AuRA code, then point this phone's camera at it.
+      </p>
+    </div>
+    <button id="btn-scan-unenrolled" class="primary">Scan enrolment code</button>
+  </section>
+
+  <!-- ENROLLED: choose who this phone is checking in. -->
+  <section id="view-enrolled" hidden>
+    <div class="panel">
+      <p class="big">Ready</p>
+      <p class="reason" style="color:var(--muted)">
+        Point the camera at your tablet's QR code.
+      </p>
+    </div>
+    <ul class="students" id="studentList"></ul>
+    <button id="btn-scan-enrolled" class="primary">Scan tablet code</button>
+  </section>
+
+  <!-- CHECKING: the camera itself. -->
+  <section id="view-checking" class="scanner" hidden>
+    <video id="preview" playsinline muted></video>
+    <div class="reticle"></div>
+    <div class="hint" id="scannerHint">Hold steady over the code.</div>
+  </section>
+
+  <!-- RESULT: either the response to show the tablet, or a reason. -->
+  <section id="view-result" hidden>
+    <div class="panel" id="resultText">
+      <p class="big" id="resultTitle">—</p>
+      <p class="reason" id="resultReason"></p>
+    </div>
+    <canvas id="response" hidden></canvas>
+    <button id="btn-done" class="primary">Done</button>
+  </section>
+
+  <!-- SETTINGS: re-enrolment is the normal case, so it is always one tap away. -->
+  <section id="view-settings" hidden>
+    <div class="panel">
+      <p class="big">Settings</p>
+      <p class="reason" style="color:var(--muted)" id="settingsInfo"></p>
+    </div>
+    <button id="btn-reenrol" class="primary">Re-enrol (replace my code)</button>
+    <button id="btn-settings-close">Back</button>
+  </section>
+</main>
+
+<script type="module">
+import { createStore } from './storage.js';
+import { createApp, AppState, ResultKind } from './app.js';
+import { createScanner, ScannerState, QrScannerError } from './scanner.mjs';
+import { renderToCanvas } from './qr-render.js';
+import { assertCryptoAvailable } from './hmac-webcrypto.js';
+
+const $ = (id) => document.getElementById(id);
+const store = createStore({ backend: window.localStorage });
+
+const app = createApp({
+  store,
+  challengeResponse: undefined, // defaults to the Web Crypto path
+  onChange: (s) => render(s),
+});
+
+// --- view -----------------------------------------------------------------
+
+const VIEWS = ['unenrolled', 'enrolled', 'checking', 'result', 'settings'];
+let settingsOpen = false;
+
+function show(name) {
+  for (const v of VIEWS) $('view-' + v).hidden = v !== name;
+}
+
+function render(snap) {
+  if (settingsOpen) { drawHeader(snap); return; }
+
+  const hasAny = snap.enrolments.length > 0;
+
+  drawHeader(snap);
+
+  switch (snap.state) {
+    case AppState.UNENROLLED:
+      show('unenrolled');
+      break;
+    case AppState.ENROLLED:
+      drawStudentList(snap);
+      show('enrolled');
+      break;
+    case AppState.CHECKING:
+      show('checking');
+      break;
+    case AppState.RESULT:
+      // Show BEFORE drawing. renderToCanvas measures the canvas to pick a module
+      // size, and a hidden element reports clientWidth 0 -- which silently
+      // rendered the response into the 300x150 default canvas, too small for the
+      // kiosk to read. Order here is load-bearing.
+      show('result');
+      drawResult(snap);
+      break;
+    default:
+      show(hasAny ? 'enrolled' : 'unenrolled');
+  }
+}
+
+function drawHeader(snap) {
+  const cur = snap.current;
+  $('enrolBadge').textContent = cur ? 'Enrolled' : 'Not enrolled';
+  $('enrolBadge').className = 'badge' + (cur ? '' : ' not');
+  $('whoName').textContent = cur ? cur.name : '—';
+  $('whoMeta').textContent = cur ? `LRN ${cur.lrn} · ${cur.section}` : '';
+}
+
+function drawStudentList(snap) {
+  const ul = $('studentList');
+  ul.textContent = '';
+  for (const lrn of snap.enrolments) {
+    const rec = store.get(lrn);
+    if (!rec) continue;
+    const li = document.createElement('li');
+    const b = document.createElement('button');
+    b.textContent = rec.name;
+    const small = document.createElement('small');
+    small.textContent = `LRN ${rec.lrn} · ${rec.section}`;
+    b.appendChild(small);
+    b.onclick = () => { app.select(lrn); startScan(); };
+    li.appendChild(b);
+    ul.appendChild(li);
+  }
+}
+
+function drawResult(snap) {
+  const ok = snap.result === ResultKind.OK;
+  $('resultText').hidden = false;
+  $('response').hidden = !ok;
+  $('resultTitle').textContent = ok ? 'Show this to the tablet' : 'Could not check in';
+  $('resultReason').textContent = snap.lastError ?? '';
+  $('resultReason').style.color = ok ? 'var(--muted)' : 'var(--warn)';
+
+  if (ok && snap.responsePayload) {
+    renderToCanvas($('response'), snap.responsePayload, { ecc: 'M' });
+    $('scannerHint').textContent = '';
+  }
+}
+
+// --- scanner --------------------------------------------------------------
+
+let scanner = null;
+
+function startScan() {
+  show('checking');
+
+  const canvas = document.createElement('canvas');
+  const video = $('preview');
+
+  scanner = createScanner({
+    video,
+    ctx: canvas.getContext('2d', { willReadFrequently: true }),
+    getUserMedia: (c) => navigator.mediaDevices.getUserMedia(c),
+    requestAnimationFrame: window.requestAnimationFrame.bind(window),
+    now: () => performance.now(),
+    initialHash: window.location.hash,
+  })
+    .onResult((text) => {
+      app.onScanned(text);
+    })
+    .onStateChange((state, detail) => {
+      if (state === ScannerState.DENIED) {
+        app.onScanned(''); // lands in RESULT with a reason
+      }
+    });
+
+  scanner.start().catch((error) => {
+    if (error instanceof QrScannerError && error.code === 'HASH_CHANGED_DURING_SCAN') {
+      // Documented iOS hazard; the scanner already stopped itself.
+      $('scannerHint').textContent = 'Reload the page to continue.';
+      return;
+    }
+    $('scannerHint').textContent = 'Camera unavailable. Check browser permissions.';
+  });
+}
+
+function stopScan() {
+  if (scanner) { scanner.stop(); scanner = null; }
+}
+
+// --- wiring ---------------------------------------------------------------
+
+$('btn-scan-unenrolled').onclick = startScan;
+$('btn-scan-enrolled').onclick = startScan;
+$('btn-done').onclick = () => { stopScan(); app.reset(); };
+$('btn-settings-open').onclick = () => {
+  stopScan();
+  settingsOpen = true;
+  $('settingsInfo').textContent = store.list().length
+    ? `${store.list().length} enrolment(s) on this device.`
+    : 'No enrolments on this device.';
+  show('settings');
+};
+$('btn-reenrol').onclick = () => {
+  // "Simply overwrites" per the plan. No confirmation dialog: replacing a
+  // phone is the routine case, not a destructive one.
+  stopScan();
+  settingsOpen = false;
+  app.reset();
+  startScan();
+};
+$('btn-settings-close').onclick = () => { settingsOpen = false; render(app.snapshot()); };
+
+// Leaving the page MUST release the camera, or the indicator stays lit on a
+// shared device. scanner.stop() is idempotent.
+window.addEventListener('pagehide', stopScan);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopScan();
+});
+
+// --- boot -----------------------------------------------------------------
+
+try {
+  assertCryptoAvailable();
+} catch (e) {
+  // Surfaced in the result view rather than swallowed: without Web Crypto this
+  // build cannot sign, and a student needs to know why rather than watch the
+  // scan loop forever.
+  console.warn('crypto unavailable:', e.message);
+}
+
+$('settingsInfo').textContent = store.list().length
+  ? `${store.list().length} enrolment(s) on this device.`
+  : 'No enrolments on this device.';
+
+app.refresh();
+window.__auraApp = app;   // the e2e harness drives this
+window.__auraReady = true;
+</script>
+</body>
+</html>

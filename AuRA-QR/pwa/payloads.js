@@ -193,5 +193,28 @@ export const isValidNonce = (nonce) => /^[0-9a-f]{32}$/i.test(String(nonce));
 /** 16 hex chars = 8 bytes, the truncated response width. */
 export const isValidResponse = (resp) => /^[0-9a-f]{16}$/i.test(String(resp));
 
-/** Base32 as TOTP/secret conventions render it. */
-export const isValidSecret = (secret) => /^[A-Z2-7]+=*$/i.test(String(secret));
+/**
+ * Base32 as TOTP/secret conventions render it.
+ *
+ * Two guards, both load-bearing, and both missing once.
+ *
+ * 1. The typeof check. String(secret) used to be applied first, and Base32's
+ *    alphabet [A-Z2-7] contains EVERY LETTER, so the coerced values "undefined",
+ *    "null", "NaN" and "Infinity" all validated. Anything that lost a secret in
+ *    transit then produced a record that looked enrolled and would sign with
+ *    the literal text "undefined" as key material.
+ *
+ * 2. The length floor. Even as real strings, "NaN", "undefined" and "Infinity"
+ *    are nine-or-fewer legal Base32 characters, and a 3-character HMAC-SHA1 key
+ *    is not a secret in any meaningful sense. 16 characters is the RFC 6238
+ *    test seed's own length, so this rejects nothing legitimate; production
+ *    secrets are 32 characters (160 bits) per PWA-PLAN step 6.
+ */
+export const MIN_SECRET_CHARS = 16;
+
+export const isValidSecret = (secret) => {
+  if (typeof secret !== 'string') return false;
+  const trimmed = secret.trim();
+  if (trimmed.length < MIN_SECRET_CHARS) return false;
+  return /^[A-Z2-7]+=*$/.test(trimmed.toUpperCase());
+};

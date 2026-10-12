@@ -1,4 +1,4 @@
-// Synthesise a fake webcam feed as a .y4m video file.
+﻿// Synthesise a fake webcam feed as a .y4m video file.
 //
 // WHY A FILE AND NOT A CANVAS
 //   Chromium accepts --use-file-for-fake-video-capture=<file.y4m>. It then
@@ -28,7 +28,7 @@
 
 import { writeFileSync } from 'node:fs';
 
-import qrcode from 'qrcode-generator';
+import qrcode from '../pwa/vendor/qrcode-generator.esm.js';
 
 // BT.601 studio swing bounds.
 const Y_MIN = 16;

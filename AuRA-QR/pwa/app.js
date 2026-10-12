@@ -1,0 +1,239 @@
+// AuRA-QR — state machine, step 4 of AuRA-QR/PWA-PLAN.md.
+//
+//   unenrolled → enrolled → checking → result
+//
+// WHY THE STATE MACHINE EXISTS RATHER THAN A SCREEN ROUTER
+//   The handshake is two cameras pointed at each other, and it fails in more
+//   ways than it succeeds: permission denied, a dead stream on iOS, a QR that
+//   decodes but is for the wrong student, a student who photographs the
+//   challenge and walks away. If each of those is handled by whoever happens to
+//   be rendering at the time, the failure modes get handled inconsistently and
+//   some of them get handled by nobody.
+//
+//   Here every transition is explicit and total, and every terminal state has a
+//   way out. PWA-PLAN §5 inherits docs/kiosk-mode.md's rule for the phone side
+//   too: "no silent dead-ends, ever". A student staring at a frozen camera is
+//   the failure this file exists to prevent.
+//
+// THE ONE TRANSITION THAT MATTERS MOST
+//   checking → enrolled on an INVALID payload. A QR that decodes but fails
+//   decodePayload is the common case, not an edge case: a poster, another
+//   school's kiosk, the student's own enrolment QR photographed from the
+//   previous year. If that path leaves the app spinning, or silently returns to
+//   a blank scanner with no message, the student has no idea whether to retry or
+//   ask for help. So it always produces a reason, and always lands somewhere
+//   they can act from.
+
+import { decodePayload, encodeResponse, normaliseLrn } from './payloads.js';
+import { challengeResponseWeb } from './hmac-webcrypto.js';
+
+export const AppState = {
+  UNENROLLED: 'unenrolled',
+  ENROLLED: 'enrolled',
+  CHECKING: 'checking',
+  RESULT: 'result',
+};
+
+export const ResultKind = {
+  OK: 'ok',
+  ENROLLED: 'enrolled',
+  INVALID_PAYLOAD: 'invalid-payload',
+  WRONG_STUDENT: 'wrong-student',
+  CRYPTO_UNAVAILABLE: 'crypto-unavailable',
+  CAMERA_DENIED: 'camera-denied',
+  CAMERA_UNAVAILABLE: 'camera-unavailable',
+};
+
+const TERMINAL_STATES = new Set([AppState.RESULT, AppState.UNENROLLED]);
+
+/**
+ * @param {object} deps
+ * @param {import('./storage.js').EnrolmentStore} deps.store
+ * @param {(secret:string, nonce:string)=>Promise<string>} [deps.challengeResponse]
+ * @param {(state:string)=>void} [deps.onChange]
+ */
+export function createApp({ store, challengeResponse = challengeResponseWeb, onChange = () => {} } = {}) {
+  if (!store) throw new Error('createApp: a store is required');
+
+  let state = AppState.UNENROLLED;
+  let current = null;         // the enrolment being checked
+  let result = null;          // last ResultKind
+  let lastError = null;       // human-readable reason, always set with a result
+  let responsePayload = null; // what the phone must now show the kiosk
+
+  const emit = () => onChange(snapshot());
+
+  function snapshot() {
+    return {
+      state,
+      current,
+      result,
+      lastError,
+      // Must be here, not just on the getter. drawResult() renders from the
+      // snapshot it receives from onChange, and without this field it saw
+      // undefined, skipped rendering entirely, and left the response canvas at
+      // its 300x150 default — the student held up a blank screen with a
+      // "show this to the tablet" message and no QR.
+      responsePayload,
+      enrolments: store.list(),
+    };
+  }
+
+  /**
+   * A student must be chosen before scanning starts.
+   *
+   * With zero enrolments there is nothing to prove knowledge of, so the app sits
+   * in UNENROLLED — an explicit empty state, never a blank screen.
+   */
+  function setState(next) {
+    if (state === next) return;
+    state = next;
+    emit();
+  }
+
+  function select(lrn) {
+    const record = store.get(lrn);
+    if (!record) {
+      current = null;
+      setState(AppState.UNENROLLED);
+      return null;
+    }
+    current = record;
+    result = null;
+    lastError = null;
+    setState(AppState.ENROLLED);
+    return record;
+  }
+
+  /**
+   * Recompute state from storage.
+   *
+   * Used after a re-enrolment, and after another tab has changed storage.
+   * UNENROLLED means "no student selected", which covers both an empty store
+   * and a selection that has been removed -- the header reads "Not enrolled"
+   * either way, which is what the plan asks for.
+   */
+  function refresh() {
+    if (current && !store.has(current.lrn)) current = null;
+    if (!current) {
+      setState(AppState.UNENROLLED);
+    } else if (state === AppState.UNENROLLED) {
+      setState(AppState.ENROLLED);
+    }
+    emit();
+    return snapshot();
+  }
+
+  /**
+   * Feed a decoded QR string into the machine.
+   *
+   * Every branch ends in an explicit state. There is no path from here that
+   * leaves the app without saying what happened.
+   */
+  async function onScanned(text) {
+    // An enrolment payload is the only thing that ever mutates stored state,
+    // and it is handled before anything else so re-enrolment works from any
+    // state without needing a separate flow.
+    let decoded;
+    try {
+      decoded = decodePayload(text);
+    } catch (error) {
+      result = ResultKind.INVALID_PAYLOAD;
+      lastError = `That QR is not an AuRA code. (${error.message})`;
+      setState(AppState.RESULT);
+      return snapshot();
+    }
+
+    if (decoded.type === 'e') {
+      try {
+        current = store.save(text);
+        result = ResultKind.ENROLLED;
+        lastError = null;
+        setState(AppState.ENROLLED);
+      } catch (error) {
+        result = ResultKind.INVALID_PAYLOAD;
+        lastError = `Enrolment failed: ${error.message}`;
+        setState(AppState.RESULT);
+      }
+      return snapshot();
+    }
+
+    if (decoded.type === 'c') {
+      if (!current) {
+        result = ResultKind.INVALID_PAYLOAD;
+        lastError = 'Scan the tablet first, then choose your name.';
+        setState(AppState.RESULT);
+        return snapshot();
+      }
+      if (normalise(decoded.lrn) !== current.lrn) {
+        // Not an error in the student's terms -- it is the wrong tablet, or the
+        // wrong student holding the phone. Both are recoverable by re-pointing.
+        result = ResultKind.WRONG_STUDENT;
+        lastError = `That challenge is for ${decoded.lrn}, not ${current.lrn}. Point the camera at your own tablet.`;
+        setState(AppState.RESULT);
+        return snapshot();
+      }
+      return await answer(decoded.nonce);
+    }
+
+    // A response arriving at the phone is meaningless -- responses travel
+    // kiosk-ward. Treat it as invalid rather than half-processing it.
+    result = ResultKind.INVALID_PAYLOAD;
+    lastError = 'That is a response code, not a challenge. Point the camera at your tablet.';
+    setState(AppState.RESULT);
+    return snapshot();
+  }
+
+  /** Compute the HMAC and move to RESULT carrying the response payload. */
+  async function answer(nonce) {
+    setState(AppState.CHECKING);
+    let resp;
+    try {
+      resp = await challengeResponse(current.secret, nonce);
+    } catch (error) {
+      result = ResultKind.CRYPTO_UNAVAILABLE;
+      lastError = `This browser blocked the signing step: ${error.message}`;
+      setState(AppState.RESULT);
+      return snapshot();
+    }
+    result = ResultKind.OK;
+    lastError = null;
+    responsePayload = encodeResponse({ lrn: current.lrn, resp });
+    setState(AppState.RESULT);
+    return snapshot();
+  }
+
+  /** Back to a usable state from anywhere. The "no silent dead-end" escape. */
+  function reset() {
+    responsePayload = null;
+    if (current && store.has(current.lrn)) {
+      result = null;
+      lastError = null;
+      setState(AppState.ENROLLED);
+    } else {
+      current = null;
+      result = null;
+      lastError = null;
+      setState(store.list().length > 0 ? AppState.ENROLLED : AppState.UNENROLLED);
+    }
+    return snapshot();
+  }
+
+  return {
+    get state() { return state; },
+    get result() { return result; },
+    get lastError() { return lastError; },
+    get current() { return current; },
+    get responsePayload() { return responsePayload; },
+    get isTerminal() { return TERMINAL_STATES.has(state); },
+    snapshot,
+    select,
+    refresh,
+    onScanned,
+    reset,
+  };
+}
+
+const normalise = (lrn) => String(lrn).replace(/\D/g, '');
+
+export { normaliseLrn };

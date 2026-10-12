@@ -27,7 +27,8 @@ const PORT = Number(process.env.PORT || 5188);
 
 const SUITES = [
   { name: 'HMAC core (pure JS reference)', file: 'hmac-core.test.js', expect: 39 },
-  { name: 'Payload schemas',             file: 'payloads.test.js',  expect: 51 },
+  { name: 'Payload schemas',             file: 'payloads.test.js',  expect: 65 },
+  { name: 'Storage + state machine',   file: 'storage.test.js',   expect: 54 },
   { name: 'Web Crypto parity',           file: 'parity.test.js',    expect: 31 },
   { name: 'Scanner (jsQR + lifecycle)',  file: 'scanner.test.js',   expect: 30 },
   // The fake-camera renderer is checked separately and cheaply: if it emits
@@ -36,6 +37,9 @@ const SUITES = [
   { name: 'Fake camera renderer',       file: 'e2e/fake-camera.selfcheck.mjs', expect: 14 },
   // Needs a Chromium-family browser and takes ~30s. Skipped loudly if absent.
   { name: 'Scanner in a real browser',  file: 'e2e/browser.test.mjs', expect: 11, needs: 'browser' },
+  // Drives pwa/index.html itself: camera enrolment through the real button, then
+  // the response QR read back off the canvas by the real jsQR.
+  { name: 'PWA shell in a browser',    file: 'e2e/app.e2e.mjs',     expect: 17, needs: 'browser' },
   // The audit needs python (OpenSSL) as an oracle, so it is skipped with a
   // loud warning rather than silently passing when python is absent.
   { name: 'Adversarial audit',           file: 'audit.mjs',         expect: 24, needs: 'python' },

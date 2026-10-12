@@ -283,5 +283,35 @@ console.log('\n=== schema inventory ===\n');
   }
 }
 
+// VALIDATOR REGRESSION -- isValidSecret accepted non-secrets.
+//
+// String(secret) was applied before the regex, and Base32's alphabet [A-Z2-7]
+// contains every letter, so undefined/null/NaN/Infinity all validated as
+// secrets. A storage layer that trusted this validator would store a record
+// that looked enrolled and sign with the literal text "undefined" as key
+// material -- and nothing would fail until the kiosk rejected every check-in.
+{
+  check('isValidSecret rejects undefined', !isValidSecret(undefined));
+  check('isValidSecret rejects null', !isValidSecret(null));
+  check('isValidSecret rejects NaN', !isValidSecret(NaN));
+  check('isValidSecret rejects Infinity', !isValidSecret(Infinity));
+  check('isValidSecret rejects an object', !isValidSecret({}));
+  check('isValidSecret rejects a number', !isValidSecret(12345));
+  check('isValidSecret rejects empty and whitespace', !isValidSecret('') && !isValidSecret('   '));
+
+  // Even as genuine strings these are legal Base32 but absurd as HMAC keys.
+  check('isValidSecret rejects a too-short string', !isValidSecret('NaN'));
+  check('isValidSecret rejects "undefined"', !isValidSecret('undefined'));
+  check('isValidSecret rejects "Infinity"', !isValidSecret('Infinity'));
+
+  check('isValidSecret still accepts a real 160-bit secret',
+    isValidSecret('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'), '32 chars');
+  check('isValidSecret still accepts the RFC 6238 seed length',
+    isValidSecret('GEZDGNBVGY3TQOJQ'), '16 chars');
+  check('isValidSecret accepts padded base32', isValidSecret('MZXW6YTBOI======'));
+  check('isValidSecret trims surrounding whitespace',
+    isValidSecret('  GEZDGNBVGY3TQOJQ  '));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

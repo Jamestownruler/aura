@@ -1,4 +1,4 @@
-// Scanner tests — step 3 of AuRA-QR/PWA-PLAN.md.
+﻿// Scanner tests â€” step 3 of AuRA-QR/PWA-PLAN.md.
 // Run: node scanner.test.js
 //
 // Split deliberately:
@@ -11,7 +11,7 @@
 // The pure half is the one that matters for correctness: if it is right, the
 // only remaining variables are environmental.
 
-import qrcode from 'qrcode-generator';
+import qrcode from './pwa/vendor/qrcode-generator.esm.js';
 import { jsQRDecode } from './pwa/jsqr-adapter.mjs';
 
 import {
@@ -31,11 +31,11 @@ let failed = 0;
 const failures = [];
 
 const check = (name, condition, detail = '') => {
-  if (condition) { passed++; console.log(`PASS ${name}${detail ? ' — ' + detail : ''}`); }
+  if (condition) { passed++; console.log(`PASS ${name}${detail ? ' â€” ' + detail : ''}`); }
   else {
     failed++;
-    failures.push(`${name}${detail ? ' — ' + detail : ''}`);
-    console.log(`FAIL ${name}${detail ? ' — ' + detail : ''}`);
+    failures.push(`${name}${detail ? ' â€” ' + detail : ''}`);
+    console.log(`FAIL ${name}${detail ? ' â€” ' + detail : ''}`);
   }
 };
 
@@ -93,7 +93,7 @@ console.log('=== 1. pure frame decoding ===\n');
   const img = renderQr(enrollmentPayload);
   const text = scanFrame(img.rgba, img.width, img.height);
   check('decodes an enrolment payload', text === enrollmentPayload,
-    text ? `got ${text.slice(0, 44)}…` : 'nothing decoded');
+    text ? `got ${text.slice(0, 44)}â€¦` : 'nothing decoded');
 }
 
 {
@@ -145,7 +145,7 @@ console.log('=== 1. pure frame decoding ===\n');
   const img = renderQr(enrollmentPayload, { negate: true });
 
   const noInvert = jsQRDecode(img.rgba, img.width, img.height, { inversionAttempts: 'dontInvert' });
-  check('adapter FORWARDS options — dontInvert rejects an inverted code',
+  check('adapter FORWARDS options â€” dontInvert rejects an inverted code',
     noInvert === null, noInvert ? `unexpectedly decoded: ${noInvert.data}` : 'null, as required');
 
   const viaScanFrame = scanFrame(img.rgba, img.width, img.height, { inversionAttempts: 'dontInvert' });
@@ -167,7 +167,7 @@ console.log('=== 1. pure frame decoding ===\n');
   } catch (e) {
     threw = e;
   }
-  check("jsQR 1.4.0 'onlyInvert' throws — do not configure it",
+  check("jsQR 1.4.0 'onlyInvert' throws â€” do not configure it",
     threw !== null, threw ? `throws: ${threw.message}` : 'no longer throws (jsQR upgraded? revisit DEFAULT_OPTIONS)');
 
   check('DEFAULT_OPTIONS never selects the throwing mode',
@@ -198,7 +198,7 @@ console.log('=== 1. pure frame decoding ===\n');
 }
 
 {
-  // Truncated buffers must not throw — a short frame happens on camera start.
+  // Truncated buffers must not throw â€” a short frame happens on camera start.
   let threw = false;
   try { scanFrame(new Uint8ClampedArray(10), 100, 100); } catch { threw = true; }
   check('short frame returns null rather than throwing', !threw);
@@ -281,7 +281,7 @@ const makeDeps = ({ frame, width = 320, height = 320, hash = '' } = {}) => {
 {
   // The hit path: a real QR decodes, the stream is released, and the decoded
   // TEXT reaches the caller. Verifying the callback matters as much as the
-  // count — a scanner that decodes and drops the result is useless.
+  // count â€” a scanner that decodes and drops the result is useless.
   const img = renderQr(enrollmentPayload, { scale: 3 });
   const deps = makeDeps({ frame: img.rgba, width: img.width, height: img.height });
   let received = null;
@@ -295,13 +295,13 @@ const makeDeps = ({ frame, width = 320, height = 320, hash = '' } = {}) => {
   check('the QR was decoded on the first frame', scanner.decodeCount >= 1,
     `${scanner.decodeCount} decodes`);
   check('the decoded text reaches onResult', received === enrollmentPayload,
-    received ? received.slice(0, 44) + '…' : 'nothing received');
+    received ? received.slice(0, 44) + 'â€¦' : 'nothing received');
 
   delete globalThis.location;
 }
 
 {
-  // Permission denial must be a distinct, actionable state — not a silent
+  // Permission denial must be a distinct, actionable state â€” not a silent
   // failure the student stares at.
   const deps = makeDeps({});
   deps.getUserMedia = async () => { const e = new Error('denied'); e.name = 'NotAllowedError'; throw e; };

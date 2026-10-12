@@ -4,39 +4,44 @@
  *
  * WHY VENDOR RATHER THAN BUNDLE
  *   The deployed PWA must be dependency-free: static files on GitHub Pages, no
- *   build step, works offline. jsQR is a single self-contained ~250KB file, so
- *   copying it in is strictly simpler than adding a bundler, and it means the
- *   thing that ships is byte-identical to the thing that was audited.
+ *   build step, works offline. Both dependencies are single self-contained
+ *   files, so copying them in is strictly simpler than adding a bundler, and it
+ *   means the thing that ships is byte-identical to the thing that was audited.
  *
- * WHY jsQR IS REWRITTEN INTO ESM HERE
- *   jsQR publishes a UMD bundle, and UMD is hostile to ESM in both directions:
+ * WHY BOTH FILES ARE REWRITTEN INTO ESM HERE
+ *   Neither library ships ESM, and UMD is hostile to it in different ways:
  *
- *     - imported as ESM, it has no default export, so `import x from` throws
- *       "does not provide an export named 'default'";
- *     - loaded as ESM, its root expression is `typeof self !== 'undefined' ?
- *       self : this`, and in an ES module `this` is undefined at top level, so
- *       under node it throws "Cannot set properties of undefined".
+ *   jsQR roots on `typeof self !== 'undefined' ? self : this`. In a browser
+ *   `self` exists and it assigns a global; under node as ESM, `this` is
+ *   undefined at top level and it throws. Imported as ESM it also has no
+ *   default export, so `import x from` fails outright.
  *
- *   Neither is fixable by a clever import. The earlier attempt used
- *   createRequire from node:module, which works under node and made the module
- *   UNLOADABLE IN A BROWSER -- `import ... from 'node:module'` cannot be
- *   resolved without a bundler, so the whole scanner failed to load. 170 node
- *   checks passed while the shipped PWA could not have run at all.
+ *   qrcode-generator is worse: its wrapper handles ONLY AMD and CommonJS. With
+ *   neither defined it calls the factory zero times and exports nothing, with
+ *   no error at all.
  *
- *   So the UMD body is wrapped once, here, into a real ES module that behaves
- *   identically in node and in a browser. The shadowed parameters pin the
- *   branch the UMD takes instead of letting it depend on the host environment:
+ *   The first attempt used createRequire from node:module, which works under
+ *   node and made the module UNLOADABLE IN A BROWSER -- `import ... from
+ *   'node:module'` cannot be resolved without a bundler, so the whole scanner
+ *   failed to load. 170 node checks passed while the shipped PWA could not have
+ *   run at all.
  *
- *     (function (self, module, exports, define) { ...UMD... })
- *       .call(scope, scope, undefined, undefined, undefined)
+ *   So each UMD body is wrapped here, once, into a real ES module that behaves
+ *   identically in node and in a browser. In both cases the branch the UMD
+ *   selects is PINNED by shadowing its discriminators as parameters -- never by
+ *   sniffing the environment, which is what makes one build work everywhere:
  *
- *   `self` is shadowed to a private object so `root["jsQR"]` lands there rather
- *   than leaking a global into the page; `module`/`exports`/`define` are
- *   shadowed to undefined so the UMD cannot silently take the CommonJS or AMD
- *   branch. One file, no environment sniffing, no build step, same bytes in
- *   node and in the browser.
+ *     jsQR            force the `root["jsQR"] = factory()` branch by shadowing
+ *                     self with a private object (so no global leaks into the
+ *                     page) and module/exports/define with undefined.
  *
- *   The jsQR source itself is untouched and its licence header is preserved.
+ *     qrcode-generator force the CommonJS branch by shadowing module/exports
+ *                     with a private holder object and define with undefined.
+ *                     It has no root branch to fall back to.
+ *
+ *   The library sources themselves are untouched and their licence headers are
+ *   preserved. --check fails on drift, which is what stops a version bump from
+ *   silently changing what ships.
  *
  * Run: node scripts/vendor-deps.mjs         (after npm install)
  *      node scripts/vendor-deps.mjs --check  verify nothing has drifted
@@ -50,28 +55,61 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..');
 const VENDOR = join(ROOT, 'pwa', 'vendor');
 const CHECK = process.argv.includes('--check');
+const pkg = (name) => JSON.parse(readFileSync(join(ROOT, 'node_modules', name, 'package.json'), 'utf8'));
 
-const SRC = join(ROOT, 'node_modules', 'jsqr', 'dist', 'jsQR.js');
-const VENDORED = join(VENDOR, 'jsQR.esm.js');
-const ADAPTER_PATH = join(ROOT, 'pwa', 'jsqr-adapter.mjs');
-
-/** Build the ESM wrapper around jsQR's UMD source. */
-function buildVendor(umdSource) {
-  return `// jsQR ${readFileSync(join(ROOT, 'node_modules', 'jsqr', 'package.json'), 'utf8').match(/"version":\s*"([^"]+)"/)?.[1] ?? '?'}
-// Generated by scripts/vendor-deps.mjs -- DO NOT EDIT.
-//
-// jsQR's upstream UMD source follows, unmodified and with its licence header
-// intact, wrapped so it can be loaded as an ES module in both node and the
-// browser. See the header of scripts/vendor-deps.mjs for why.
-
+/**
+ * Force jsQR's `root["jsQR"] = factory()` branch.
+ * `self` is shadowed so the result lands on a private object rather than on
+ * window; module/exports/define are shadowed undefined so the CommonJS and AMD
+ * branches cannot be taken by accident.
+ */
+const wrapJsQr = (src, version) => `// jsQR ${version} (Apache-2.0) -- generated by scripts/vendor-deps.mjs, DO NOT EDIT.
+// Upstream UMD source follows unmodified, wrapped so it loads as an ES module
+// in both node and the browser. See the header of scripts/vendor-deps.mjs.
 const __umdScope = {};
 (function (self, module, exports, define) {
-${umdSource}
+${src}
 }).call(__umdScope, __umdScope, undefined, undefined, undefined);
 
 export default __umdScope.jsQR;
 `;
-}
+
+/**
+ * Force qrcode-generator's CommonJS branch.
+ * This wrapper has no global-root branch at all, so shadowing `exports` as a
+ * real object is the only way to make the factory run at all.
+ */
+const wrapQrGen = (src, version) => `// qrcode-generator ${version} (MIT, Kazuhiko Arase) -- generated by
+// scripts/vendor-deps.mjs, DO NOT EDIT.
+// Upstream UMD source follows unmodified, wrapped so it loads as an ES module
+// in both node and the browser. See the header of scripts/vendor-deps.mjs.
+const __umdModule = { exports: {} };
+(function (module, exports, define) {
+${src}
+}).call(null, __umdModule, __umdModule.exports, undefined);
+
+export default __umdModule.exports;
+`;
+
+const LIBS = [
+  {
+    name: 'jsqr',
+    file: 'jsQR.esm.js',
+    src: () => join(ROOT, 'node_modules', 'jsqr', 'dist', 'jsQR.js'),
+    wrap: wrapJsQr,
+  },
+  {
+    name: 'qrcode-generator',
+    file: 'qrcode-generator.esm.js',
+    src: () => join(ROOT, 'node_modules', 'qrcode-generator', 'dist', 'qrcode.js'),
+    wrap: wrapQrGen,
+  },
+];
+
+// Artefacts from the superseded approach. Each is a trap if it lingers: it
+// still resolves under node, so tests keep passing while nothing references it,
+// and the next person to look cannot tell which file is live.
+const LEGACY = ['jsQR.cjs', 'jsQR.js'];
 
 const ADAPTER = `// jsQR adapter -- the only thing the scanner needs from the decoder.
 //
@@ -115,14 +153,6 @@ export default jsQRDecode;
 let drift = 0;
 mkdirSync(VENDOR, { recursive: true });
 
-if (!existsSync(SRC)) {
-  console.error(`missing dependency: ${SRC}`);
-  console.error('run: npm install');
-  process.exit(1);
-}
-
-const built = buildVendor(readFileSync(SRC, 'utf8'));
-
 const compare = (path, want, label) => {
   if (CHECK) {
     if (!existsSync(path)) {
@@ -132,28 +162,35 @@ const compare = (path, want, label) => {
       console.error(`DRIFT: ${path}  -- run without --check`);
       drift++;
     } else {
-      console.log(`ok  ${label}`);
+      console.log(`ok  ${label}  (${(Buffer.byteLength(want) / 1024).toFixed(0)} KB)`);
     }
   } else {
     writeFileSync(path, want, 'utf8');
-    console.log(`generated ${path.replace(ROOT + '\\', '')} (${(Buffer.byteLength(want) / 1024).toFixed(0)} KB)`);
+    console.log(`generated ${path.replace(ROOT + '\\', '')}  (${(Buffer.byteLength(want) / 1024).toFixed(0)} KB)`);
   }
 };
 
-compare(VENDORED, built, basename(VENDORED));
-compare(ADAPTER_PATH, ADAPTER, 'pwa/jsqr-adapter.mjs');
+for (const lib of LIBS) {
+  const from = lib.src();
+  if (!existsSync(from)) {
+    console.error(`missing dependency: ${from}`);
+    console.error('run: npm install');
+    process.exit(1);
+  }
+  compare(join(VENDOR, lib.file), lib.wrap(readFileSync(from, 'utf8'), pkg(lib.name).version), `pwa/vendor/${lib.file}`);
+}
 
-// The pre-ESM artefact must not linger. A stale jsQR.cjs in the tree is a trap:
-// it still works under node, so tests keep passing while nothing references it,
-// and the next person to touch this will not know which file is live.
-const legacy = join(VENDOR, 'jsQR.cjs');
-if (existsSync(legacy)) {
+compare(join(ROOT, 'pwa', 'jsqr-adapter.mjs'), ADAPTER, 'pwa/jsqr-adapter.mjs');
+
+for (const stale of LEGACY) {
+  const path = join(VENDOR, stale);
+  if (!existsSync(path)) continue;
   if (CHECK) {
-    console.error('STALE: pwa/vendor/jsQR.cjs still exists -- remove it');
+    console.error(`STALE: pwa/vendor/${stale} still exists -- remove it`);
     drift++;
   } else {
-    rmSync(legacy);
-    console.log('removed stale pwa/vendor/jsQR.cjs');
+    rmSync(path);
+    console.log(`removed stale pwa/vendor/${stale}`);
   }
 }
 
