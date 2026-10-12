@@ -28,6 +28,9 @@ const SUITES = [
   { name: 'HMAC core (pure JS reference)', file: 'hmac-core.test.js', expect: 39 },
   { name: 'Payload schemas',             file: 'payloads.test.js',  expect: 46 },
   { name: 'Web Crypto parity',           file: 'parity.test.js',    expect: 31 },
+  // The audit needs python (OpenSSL) as an oracle, so it is skipped with a
+  // loud warning rather than silently passing when python is absent.
+  { name: 'Adversarial audit',           file: 'audit.mjs',         expect: 24, needs: 'python' },
 ];
 
 const C = {
@@ -47,7 +50,16 @@ for (const suite of SUITES) {
     continue;
   }
 
-  const proc = spawnSync(process.execPath, [path], { encoding: 'utf8' });
+  if (suite.needs === 'python') {
+    const probe = spawnSync('python', ['-c', 'import hmac'], { encoding: 'utf8' });
+    if (probe.status !== 0) {
+      console.log(`  ${C.yellow}skip${C.reset}  ${suite.name.padEnd(32)} ${C.dim}(needs python for the OpenSSL oracle)${C.reset}`);
+      results.push({ ...suite, ok: true, passed: 0, total: 0, skipped: true });
+      continue;
+    }
+  }
+
+  const proc = spawnSync(process.execPath, [path], { encoding: 'utf8', timeout: 300000 });
   const output = `${proc.stdout || ''}${proc.stderr || ''}`;
   const match = output.match(/(\d+)\s+passed,\s+(\d+)\s+failed/);
 

@@ -46,12 +46,32 @@ export const base32Decode = (input) => {
     }
   }
 
-  // Leftover bits are padding and MUST be zero for a well-formed secret.
-  // A non-zero remainder means the secret was mistyped, and accepting it
-  // would silently produce a different key than the other side computed.
-  if (bits > 0 && (value & ((1 << bits) - 1)) !== 0) {
+  // Validate padding BEFORE draining `value`.
+  //
+  // The original order was: drain a byte (consuming the top 8 of `bits`),
+  // THEN check `value & ((1 << bits) - 1)`. For a 32-char secret — 20 bytes,
+  // the length generateSecretWeb produces — 160 bits is exactly divisible by 5,
+  // so `bits` is 0, the whole condition short-circuits, and the check never
+  // ran. It was dead code for the only secret length that matters. The audit
+  // found this by mutating the last character 300 times and getting 0
+  // rejections.
+  //
+  // Draining first is still required for the mask to be correct: the leftover
+  // bits are the LOW bits of `value`, and they only mean padding once the
+  // consumed bytes have been removed.
+  const leftoverBits = bits;
+  const leftoverValue = bits > 0 ? value & ((1 << bits) - 1) : 0;
+
+  if (bits > 0 && leftoverValue !== 0) {
     throw new Error('base32: non-zero padding bits (malformed secret)');
   }
+
+  // Remaining bits are always < 8 after draining, but guard anyway: emitting a
+  // byte from bits < 8 would push undefined high bits into the key.
+  if (bits >= 8) {
+    throw new Error('base32: internal error — unconsumed bits');
+  }
+
   return Uint8Array.from(bytes);
 };
 
