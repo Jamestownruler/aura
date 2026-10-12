@@ -1,4 +1,4 @@
-// Payload schema conformance for AuRA-QR, step 2 of AuRA-QR/PWA-PLAN.md.
+﻿// Payload schema conformance for AuRA-QR, step 2 of AuRA-QR/PWA-PLAN.md.
 // Run: node AuRA-QR/payloads.test.js
 //
 // Emphasis on the cases that actually bite in production:
@@ -15,6 +15,7 @@ import {
   isValidLrn,
   isValidNonce,
   isValidResponse,
+  SECTIONS,
   isValidSecret,
   normaliseLrn,
   PAYLOAD_SCHEME,
@@ -28,10 +29,10 @@ let failed = 0;
 const check = (name, condition, detail = '') => {
   if (condition) {
     passed++;
-    console.log(`PASS ${name}${detail ? ' — ' + detail : ''}`);
+    console.log(`PASS ${name}${detail ? ' â€” ' + detail : ''}`);
   } else {
     failed++;
-    console.log(`FAIL ${name}${detail ? ' — ' + detail : ''}`);
+    console.log(`FAIL ${name}${detail ? ' â€” ' + detail : ''}`);
   }
 };
 
@@ -58,7 +59,7 @@ console.log('=== enrolment round trip ===\n');
     secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
   };
   const payload = encodeEnrolment(student);
-  check('scheme is aura://', payload.startsWith('aura://e?'), payload.slice(0, 24) + '…');
+  check('scheme is aura://', payload.startsWith('aura://e?'), payload.slice(0, 24) + 'â€¦');
 
   const decoded = decodePayload(payload);
   check('type is e', decoded.type === 'e');
@@ -70,7 +71,7 @@ console.log('=== enrolment round trip ===\n');
 
   // `v` must be a NUMBER, not the string "1" that URLSearchParams yields. A
   // payload where `decoded.v === 1` is false would have every valid QR
-  // rejected by a naive version check in the app — the kind of bug that only
+  // rejected by a naive version check in the app â€” the kind of bug that only
   // shows up once a phone is pointed at a real screen.
   check(
     'version is a number, not a string',
@@ -78,20 +79,20 @@ console.log('=== enrolment round trip ===\n');
     `typeof = ${typeof decoded.v} (${JSON.stringify(decoded.v)})`
   );
 
-  // The comma is the common case in this roster, not an edge case — every
+  // The comma is the common case in this roster, not an edge case â€” every
   // entry is "Surname, Given".
   check('payload percent-encodes the comma', payload.includes('Docdocil%2C'), 'comma escaped');
 }
 
-// Diacritics. DepEd rosters are full of ñ and é; a mojibake here would show a
+// Diacritics. DepEd rosters are full of Ã± and Ã©; a mojibake here would show a
 // student's name mangled in their own header.
 console.log('\n=== names with diacritics and special characters ===\n');
 {
   const names = [
-    'Añon, Jr. Niño',
+    'AÃ±on, Jr. NiÃ±o',
     "O'Brien, Sean",
     'Dela Cruz, Maria & Rosa',
-    '陈, 伟明',
+    'é™ˆ, ä¼Ÿæ˜Ž',
     'Smith, A. B.',
   ];
   let allOk = true;
@@ -125,7 +126,7 @@ console.log('\n=== challenge ===\n');
   check('nonce is 32 hex chars', isValidNonce(decoded.nonce), decoded.nonce);
 
   // THE security invariant. If a challenge ever carried a secret, the phone
-  // would need no enrolment and any QR reader would pass — the factor would
+  // would need no enrolment and any QR reader would pass â€” the factor would
   // collapse. Asserted rather than trusted because it is invisible in review.
   check(
     'SECURITY: challenge carries NO secret field',
@@ -134,7 +135,7 @@ console.log('\n=== challenge ===\n');
   );
   check('SECURITY: challenge payload text contains no "secret"', !payload.includes('secret'));
 
-  // Two challenges for the same student must differ — that difference is the
+  // Two challenges for the same student must differ â€” that difference is the
   // entire anti-replay property.
   const other = encodeChallenge({ lrn: '107901160027', nonce: 'ffffffffffffffffffffffffffffffff' });
   check('two challenges for one student differ', payload !== other);
@@ -237,6 +238,48 @@ console.log('\n=== schema inventory ===\n');
   // reliability at a distance.
   for (const type of PAYLOAD_TYPES) {
     console.log(`   ${type} = ${samples[type].length} chars`);
+  }
+}
+
+// ROUND-TRIP INTEGRITY
+//
+// The round-trip check above only compares `.type`, which is too weak to catch
+// the bug this block exists for: encodeEnrolment used to lowercase any section
+// it was given, so it would happily emit `section=8a` for a kiosk holding "8A"
+// and the phone's decodePayload would then reject it with "section must be one
+// of am/pm". Encoder and decoder disagreed, every existing test still passed,
+// and the failure would have surfaced on a student's phone mid-enrolment.
+//
+// So: assert the decoded FIELDS match what was encoded, and assert the encoder
+// refuses values its own decoder would refuse.
+{
+  const input = {
+    lrn: '107901160027',
+    name: 'Test, T.',
+    section: 'PM',
+    secret: 'GEZDGNBVGY3TQOJQ',
+  };
+  const d = decodePayload(encodeEnrolment(input));
+
+  check('enrolment round trips with fields intact',
+    d.lrn === input.lrn && d.name === input.name && d.secret === input.secret,
+    `lrn=${d.lrn} name=${d.name}`);
+  check('section is normalised by the encoder and accepted by the decoder',
+    d.section === 'pm', `got "${d.section}"`);
+
+  let threw = null;
+  try {
+    encodeEnrolment({ ...input, section: '8A' });
+  } catch (e) { threw = e; }
+  check('encoder rejects a section its own decoder would reject',
+    threw !== null, threw ? threw.message : 'encoded `section=8a`, which decodePayload refuses');
+
+  // Every value the encoder accepts must survive its own decoder.
+  for (const section of SECTIONS) {
+    const s = encodeEnrolment({ ...input, section: section.toUpperCase() });
+    let good = true;
+    try { good = decodePayload(s).section === section; } catch { good = false; }
+    check(`section "${section}" (upper-cased input) round trips`, good);
   }
 }
 

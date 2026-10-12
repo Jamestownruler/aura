@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AuRA-QR scanner e2e</title>
+</head>
+<body>
+<!--
+  Harness page. Test-only; never shipped, never linked from the PWA.
+
+  It deliberately does NOT reimplement anything. It imports the real
+  pwa/scanner.mjs and calls the real createScanner() with real DOM objects --
+  a real <video>, a real canvas, real requestAnimationFrame, real
+  getUserMedia. The only substitution is the sensor, and that happens entirely
+  inside Chromium's fake video capture before a frame reaches this file.
+
+  Every result is returned from window.__aura() as JSON so the node side can
+  assert on it. Keeping the assertions here means a failure reports what
+  happened, not just that something did not.
+-->
+<script>
+// Catch boot failures BEFORE the module runs. A module that throws while
+// evaluating never reaches its own code, so without this the symptom is a
+// silent "window.__aura is not a function" and the real message is lost.
+window.__bootError = null;
+addEventListener('error', (e) => { window.__bootError = String(e.message ?? e.error ?? e.type); }, true);
+addEventListener('unhandledrejection', (e) => { window.__bootError = String(e.reason); });
+</script>
+<script type="module">
+import { createScanner, ScannerState } from '../pwa/scanner.mjs';
+import { decodePayload } from '../pwa/payloads.js';
+
+const log = [];
+const record = (name, ok, detail) => { log.push({ name, ok, detail: detail ?? null }); return ok; };
+
+/**
+ * Run the real scanner against the fake camera until it decodes or we give up.
+ *
+ * @param {{timeoutMs?:number, downscale?:number, inversion?:string}} opts
+ */
+window.__aura = async function run(opts = {}) {
+  const { timeoutMs = 15000, downscale = 0, inversion = 'dontInvert' } = opts;
+  const t0 = performance.now();
+
+  const video = document.createElement('video');
+  video.playsInline = true;
+  video.muted = true;
+
+  let decoded = null;
+  let stateSeen = ScannerState.IDLE;
+
+  const canvas = document.createElement('canvas');
+  const scanner = createScanner({
+    video,
+    // The scanner's contract is a 2D context, not an element -- getImageData
+    // and drawImage are what it actually calls.
+    ctx: canvas.getContext('2d', { willReadFrequently: true }),
+    getUserMedia: (constraints) => navigator.mediaDevices.getUserMedia(constraints),
+    requestAnimationFrame: window.requestAnimationFrame.bind(window),
+    now: () => performance.now(),
+    // window.location.hash is '' on this page and must stay that way: the
+    // scanner compares it every frame and throws on any change, which is the
+    // iOS camera-revocation guard.
+    initialHash: window.location.hash,
+  }, {
+    intervalMs: 50,
+    decodeWidth: downscale || undefined,
+    inversionAttempts: inversion,
+  })
+    .onStateChange((s) => { stateSeen = s; })
+    .onResult(async (text) => {
+      decoded = text;
+      // A QR that decodes but is not an aura:// payload must be rejected here,
+      // so the foreign-code case is covered end to end rather than only at the
+      // decoder boundary.
+      decoded = { text, valid: (() => { try { decodePayload(text); return true; } catch { return false; } })() };
+    });
+
+  try {
+    await scanner.start();
+  } catch (e) {
+    record('scanner.start() did not throw', false, String(e));
+    return { ok: false, log, error: String(e) };
+  }
+
+  // start() kicks its first tick synchronously, so the loop may already be done.
+  const until = t0 + timeoutMs;
+  while (!decoded && performance.now() < until) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  const elapsed = Math.round(performance.now() - t0);
+  scanner.stop();
+
+  return {
+    ok: decoded !== null,
+    decoded,
+    elapsedMs: elapsed,
+    stateSeen,
+    secureContext: window.isSecureContext,
+    ua: navigator.userAgent.slice(0, 60),
+    hasSubtle: typeof crypto?.subtle?.importKey === 'function',
+    log,
+  };
+};
+
+/** Exercise the real scanner with a known-bad payload to prove rejection. */
+window.__auraRejects = async function () {
+  const r = await window.__aura({ timeoutMs: 12000 });
+  return { decoded: r.decoded, ok: r.ok };
+};
+
+/** HMAC-SHA1 through the page's real Web Crypto, not the pure-JS reference. */
+window.__auraCrypto = async function () {
+  const enc = new TextEncoder();
+  try {
+    const key = await crypto.subtle.importKey('raw', enc.encode('k'.repeat(32)), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+    const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode('test')));
+    return { ok: true, bytes: sig.length, hex: [...sig].map((b) => b.toString(16).padStart(2, '0')).join('') };
+  } catch (e) {
+    return { ok: false, error: String(e) };
+  }
+};
+
+window.__ready = true;
+</script>
+</body>
+</html>

@@ -170,6 +170,23 @@ export function createScanner(deps, opts = {}) {
     const h = video.videoHeight;
     if (!w || !h) return null;
 
+    // Size the canvas to the video before drawing. getImageData clips to the
+    // canvas, so with a default 300x150 canvas and a 1280x720 stream this
+    // returns a short buffer and scanFrame() rejects it as too small -- the
+    // scanner then never decodes anything and reports nothing at all, because
+    // "frame too small" is indistinguishable from "no QR in frame".
+    //
+    // Resizing clears the canvas, which is fine: it happens at most once per
+    // resolution change, and the first draw repopulates it.
+    //
+    // Guarded because a real CanvasRenderingContext2D always has `.canvas`,
+    // while the test doubles do not -- and the guard costs nothing in a browser.
+    const target = ctx.canvas;
+    if (target && (target.width !== w || target.height !== h)) {
+      target.width = w;
+      target.height = h;
+    }
+
     let data;
     let dw = w;
     let dh = h;

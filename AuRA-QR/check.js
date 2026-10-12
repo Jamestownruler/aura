@@ -18,6 +18,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, extname, normalize } from 'node:path';
+import { findBrowser } from './e2e/cdp.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const VERBOSE = process.argv.includes('--verbose');
@@ -26,9 +27,15 @@ const PORT = Number(process.env.PORT || 5188);
 
 const SUITES = [
   { name: 'HMAC core (pure JS reference)', file: 'hmac-core.test.js', expect: 39 },
-  { name: 'Payload schemas',             file: 'payloads.test.js',  expect: 46 },
+  { name: 'Payload schemas',             file: 'payloads.test.js',  expect: 51 },
   { name: 'Web Crypto parity',           file: 'parity.test.js',    expect: 31 },
   { name: 'Scanner (jsQR + lifecycle)',  file: 'scanner.test.js',   expect: 30 },
+  // The fake-camera renderer is checked separately and cheaply: if it emits
+  // malformed video every browser scenario below fails for a reason that has
+  // nothing to do with the scanner, so it gets its own gate.
+  { name: 'Fake camera renderer',       file: 'e2e/fake-camera.selfcheck.mjs', expect: 14 },
+  // Needs a Chromium-family browser and takes ~30s. Skipped loudly if absent.
+  { name: 'Scanner in a real browser',  file: 'e2e/browser.test.mjs', expect: 11, needs: 'browser' },
   // The audit needs python (OpenSSL) as an oracle, so it is skipped with a
   // loud warning rather than silently passing when python is absent.
   { name: 'Adversarial audit',           file: 'audit.mjs',         expect: 24, needs: 'python' },
@@ -58,6 +65,12 @@ for (const suite of SUITES) {
       results.push({ ...suite, ok: true, passed: 0, total: 0, skipped: true });
       continue;
     }
+  }
+
+  if (suite.needs === 'browser' && !findBrowser()) {
+    console.log(`  ${C.yellow}skip${C.reset}  ${suite.name.padEnd(32)} ${C.dim}(no Chromium-family browser found)${C.reset}`);
+    results.push({ ...suite, ok: true, passed: 0, total: 0, skipped: true });
+    continue;
   }
 
   const proc = spawnSync(process.execPath, [path], { encoding: 'utf8', timeout: 300000 });

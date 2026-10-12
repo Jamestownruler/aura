@@ -143,8 +143,25 @@ export const decodePayload = (raw) => {
  * is a bearer token: whoever photographs it holds that student's factor until
  * it is re-issued. Never display it casually, never put it in a poster.
  */
-export const encodeEnrolment = ({ lrn, name, section, secret }) =>
-  encodePayload('e', { lrn, name, section: String(section).toLowerCase(), secret });
+/**
+ * Enrolment payload. Kiosk -> phone, once per device.
+ *
+ * The section is validated here rather than only at decode time. encodeEnrolment
+ * used to lowercase whatever it was given, so a kiosk holding a section like
+ * "8A" would emit a QR that the phone's own decodePayload then rejected with
+ * "section must be one of am/pm" -- the encoder could produce a payload its
+ * decoder refused. Failing at the kiosk, where the mistake is visible and
+ * correctable, is far better than failing on a student's phone mid-enrolment.
+ */
+export const encodeEnrolment = ({ lrn, name, section, secret }) => {
+  const normalised = String(section).toLowerCase();
+  if (!SECTIONS.includes(normalised)) {
+    throw new Error(
+      `encode: section must be one of ${SECTIONS.join(', ')}, got "${section}"`
+    );
+  }
+  return encodePayload('e', { lrn, name, section: normalised, secret });
+};
 
 /**
  * Challenge payload. Kiosk → phone, once per check-in attempt.

@@ -201,18 +201,32 @@ stage(2, 'learner PII and binary data');
   // that the same artefacts are still in past commits, which is the case B5
   // left behind: untracked correctly, but the blobs remain in history.
   //
-  // Reported as a WARN, never a FAIL, because purging is a rewrite decision
-  // the team deferred deliberately. Its presence here keeps that decision
-  // VISIBLE rather than forgotten — the failure mode where everyone assumes
-  // someone else handled it.
+  // This MUST use `rev-list --objects --all`, not `ls-tree HEAD`. Reading HEAD
+  // is worse than useless here: it reports "clean" the moment the files are
+  // untracked, so the warning vanishes on exactly the commit that creates the
+  // problem. The purge was deferred on the understanding that it stays visible
+  // until done; an ls-tree check silently drops the warning and the deferred
+  // decision becomes invisible.
+  //
+  // Reported as a WARN, never a FAIL, because purging is a rewrite the team
+  // deferred deliberately.
   {
-    const inHistory = gitFiles(['ls-tree', '-r', 'HEAD', '--name-only'])
-      .filter((f) => /\.(raw|pycode)$/.test(f) || /palm-v2-eval\/pre-crop-fix\/overlays\//.test(f));
+    const objs = gitFiles(['rev-list', '--objects', '--all']);
+    // Each line is "<sha> <path>", or just "<sha>" when git has no path for the
+    // object. Testing the SHA for a '.raw' suffix never matches, which is how
+    // this check first reported 18 instead of 163 -- the overlays clause was
+    // the only one that could fire. Slice from the first space, not [0].
+    const inHistory = objs
+      .map((line) => {
+        const sp = line.indexOf(' ');
+        return sp === -1 ? '' : line.slice(sp + 1);
+      })
+      .filter((p) => /\.raw$|\.pycode$/.test(p) || /palm-v2-eval\/pre-crop-fix\/overlays\//.test(p));
     if (inHistory.length === 0) {
-      pass('no learner artefacts in HEAD history');
+      pass('no learner artefacts anywhere in git history');
     } else {
       warn(
-        `${inHistory.length} learner artefacts remain in git HISTORY (not in the working tree)`,
+        `${inHistory.length} learner artefact blob(s) remain in git HISTORY (not in the working tree)`,
         'purge deferred by decision — git filter-repo --invert-paths --path kikodector-master/docs/palm-v2-eval, before any push'
       );
     }
