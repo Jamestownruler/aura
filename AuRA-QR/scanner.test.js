@@ -16,6 +16,7 @@ import { jsQRDecode } from './pwa/jsqr-adapter.mjs';
 
 import {
   createScanner,
+  DEFAULT_OPTIONS,
   downscaleRgba,
   scanFrame,
   QrScannerError,
@@ -129,6 +130,48 @@ console.log('=== 1. pure frame decoding ===\n');
   const text = scanFrame(img.rgba, img.width, img.height, { inversionAttempts: 'attemptBoth' });
   check('decodes an inverted (light-on-dark) code with attemptBoth',
     text === enrollmentPayload, text ? 'decoded' : 'not decoded');
+}
+
+{
+  // REGRESSION: the test above passed while jsqr-adapter.mjs was DISCARDING its
+  // options argument entirely. jsQR's own default is 'attemptBoth', so dropping
+  // the argument happened to produce the right answer for this input and hid
+  // the bug completely.
+  //
+  // The only way to prove the adapter forwards options is to ask for the
+  // opposite behaviour and require the opposite result: dontInvert MUST fail on
+  // an inverted code. If options are ever dropped again, this goes null-on-null
+  // and fails loudly, where the test above would keep passing.
+  const img = renderQr(enrollmentPayload, { negate: true });
+
+  const noInvert = jsQRDecode(img.rgba, img.width, img.height, { inversionAttempts: 'dontInvert' });
+  check('adapter FORWARDS options — dontInvert rejects an inverted code',
+    noInvert === null, noInvert ? `unexpectedly decoded: ${noInvert.data}` : 'null, as required');
+
+  const viaScanFrame = scanFrame(img.rgba, img.width, img.height, { inversionAttempts: 'dontInvert' });
+  check('scanFrame forwards dontInvert through to jsQR',
+    viaScanFrame === null, viaScanFrame ? `unexpectedly decoded` : 'null, as required');
+
+  // LANDMINE, verified against the vendored jsQR 1.4.0: 'onlyInvert' is not
+  // merely useless, it THROWS. It crashes in locate() with
+  //   "Cannot read properties of undefined (reading 'height')"
+  // on every input tried, including an ordinary upright QR that decodes fine
+  // under dontInvert. So it is a crash, not a missed decode -- which means a
+  // single frame in that mode takes down the scan loop on a real device.
+  //
+  // Asserted rather than avoided so that if jsQR is ever upgraded and this is
+  // fixed, the failure is a prompt to revisit the default rather than silence.
+  let threw = null;
+  try {
+    jsQRDecode(img.rgba, img.width, img.height, { inversionAttempts: 'onlyInvert' });
+  } catch (e) {
+    threw = e;
+  }
+  check("jsQR 1.4.0 'onlyInvert' throws — do not configure it",
+    threw !== null, threw ? `throws: ${threw.message}` : 'no longer throws (jsQR upgraded? revisit DEFAULT_OPTIONS)');
+
+  check('DEFAULT_OPTIONS never selects the throwing mode',
+    DEFAULT_OPTIONS.inversionAttempts !== 'onlyInvert', DEFAULT_OPTIONS.inversionAttempts);
 }
 
 {

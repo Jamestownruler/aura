@@ -29,8 +29,14 @@ const jsQRConstructor = loadUmd('./vendor/jsQR.cjs');
  * @param {Uint8ClampedArray|Uint8Array} data RGBA, length = width*height*4
  * @param {number} width
  * @param {number} height
+ * @param {{inversionAttempts?: 'dontInvert'|'onlyInvert'|'attemptBoth'}} [options]
+ *   Forwarded to jsQR. MUST be spread into a fresh object rather than passed
+ *   as `undefined`, because jsQR's own default is 'attemptBoth' -- passing
+ *   undefined makes the caller look like it configured 'dontInvert' while
+ *   silently getting the slow, always-inverting path.
  * @returns {{data: string}|null} jsQR's result shape, or null when not found
  */
-export const jsQRDecode = (data, width, height) => jsQRConstructor(data, width, height);
+export const jsQRDecode = (data, width, height, options) =>
+  jsQRConstructor(data, width, height, { ...options });
 
 export default jsQRDecode;
