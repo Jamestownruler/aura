@@ -13,16 +13,25 @@
     "serve": "node check.js --serve",
     "test:hmac": "node hmac-core.test.js",
     "test:payloads": "node payloads.test.js",
-    "test:parity": "node parity.test.js"
+    "test:parity": "node parity.test.js",
+    "test:scanner": "node scanner.test.js"
   },
-  "//": [
-    "No dependencies, and that is deliberate. Everything here is either",
-    "standard (RFC 6238/2202 maths, Web Crypto) or vendored later (jsQR,",
-    "step 3). A browser app that must work offline behind GitHub Pages is",
-    "better off with no node_modules at all.",
+  "//dependencies": [
+    "devDependencies only, and only because the SHIPPED PWA must have none.",
     "",
-    "type=module is load-bearing, not decoration: the check and test files use",
-    "ES module syntax. Without it they run only via Node's module-detection",
-    "fallback (default from Node 22.7), which is newer than engines claims."
-  ]
+    "jsQR is the decoder the browser loads (vendored into pwa/vendor/ by",
+    "scripts/vendor-deps.mjs, not imported from node_modules) so the deployed",
+    "bundle stays dependency-free and works offline behind GitHub Pages.",
+    "",
+    "qrcode-generator is used ONLY by the tests, to synthesise QR images to",
+    "decode. It is never shipped.",
+    "",
+    "BarcodeDetector is NOT used: Safari gates it behind a hidden preference",
+    "flag and Firefox never shipped it. jsQR is the only decoder that covers",
+    "the whole device matrix (COMPATIBILITY.md §3)."
+  ],
+  "devDependencies": {
+    "jsqr": "1.4.0",
+    "qrcode-generator": "2.0.4"
+  }
 }

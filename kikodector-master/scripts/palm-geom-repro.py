@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Why do ALL hands pass as Antiola, but my hand fails for Caguimbal?
 
 Runs the SHIPPED PalmNet 1.7 model over real hands that are NOT any enrolled

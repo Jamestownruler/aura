@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 import os, json, sys, argparse, numpy as np, csv
 from PIL import Image
 from tensorflow.lite.python import interpreter as tflite_interpreter

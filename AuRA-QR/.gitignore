@@ -1,0 +1,8 @@
+# Dependencies. The SHIPPED PWA must have none — jsQR is vendored into
+# pwa/vendor/ by `npm run vendor` so the deployed bundle stays dependency-free
+# and works offline behind GitHub Pages. node_modules is only for the tests.
+node_modules/
+
+# Vendor output IS committed (pwa/vendor/jsQR.cjs, pwa/jsqr-adapter.mjs) so a
+# fresh clone builds without running npm install. `npm run vendor:check`
+# verifies it still matches node_modules; run it after bumping jsqr.

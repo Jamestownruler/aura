@@ -81,11 +81,14 @@
     "generate-facenet512-embeddings": "node ./scripts/generate-facenet512-embeddings.js",
     "generate-python-embeddings": "py -3.13 scripts/generate-facenet512-embeddings.py --roster ./necessery/roster.csv --images \"./Face-Images\" --output ./assets/betelgeuse-embeddings-python.json",
     "lint": "expo lint",
-    "test": "node tests/roster-import.test.js && node tests/sync-merge.test.js",
+    "test": "node tests/roster-import.test.js && node tests/sync-merge.test.js && node scripts/guard.mjs --fast",
     "postinstall": "node ./scripts/fix-gradle-syntax.js && npx patch-package",
     "build:apk": "node ./scripts/fix-gradle-syntax.js && cd android && .\\gradlew --no-daemon --console plain assembleDebug",
     "build:apk:arm64": "node ./scripts/fix-gradle-syntax.js && cd android && .\\gradlew --no-daemon --console plain assembleDebug -PreactNativeArchitectures=arm64-v8a",
-    "build:release": "node ./scripts/fix-gradle-syntax.js && cd android && .\\gradlew --no-daemon --console plain assembleRelease -PreactNativeArchitectures=arm64-v8a"
+    "build:release": "node ./scripts/fix-gradle-syntax.js && cd android && .\\gradlew --no-daemon --console plain assembleRelease -PreactNativeArchitectures=arm64-v8a",
+    "guard": "node scripts/guard.mjs",
+    "guard:fast": "node scripts/guard.mjs --fast",
+    "fix:encoding": "node scripts/fix-encoding.mjs --write"
   },
   "expo": {
     "doctor": {

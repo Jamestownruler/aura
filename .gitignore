@@ -12,5 +12,13 @@ kikodector-master/backups/
 shot-*.png
 verify-run.log
 
+# ---- agent tooling (lives in the working tree, not in the product) ----
+# These are injected per-machine by coding agents. They are useful locally and
+# noise in history; `git add -A` swept ~130 of them into a commit once.
+.agents/
+.commandcode/
+skills-lock.json
+kikodector-master/ux-testbench/
+
 # kikodector-master/.gitignore covers its own node_modules (any depth),
 # .expo, dist, android build outputs, *.log and PII files.

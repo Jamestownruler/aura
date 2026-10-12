@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """Post-fix validation for docs/bugfix-palm-crop-hub.md.
 
 Checks, using the SHIPPED palmnet-v1_7 model:

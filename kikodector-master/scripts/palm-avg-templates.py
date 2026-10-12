@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """De-hub the shipped palm templates (docs/bugfix-palm-crop-hub.md follow-up).
 
 The shipped v1_7 templates are SINGLE-view embeddings (train-palmnet-v2.py:680),

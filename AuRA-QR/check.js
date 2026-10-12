@@ -28,6 +28,7 @@ const SUITES = [
   { name: 'HMAC core (pure JS reference)', file: 'hmac-core.test.js', expect: 39 },
   { name: 'Payload schemas',             file: 'payloads.test.js',  expect: 46 },
   { name: 'Web Crypto parity',           file: 'parity.test.js',    expect: 31 },
+  { name: 'Scanner (jsQR + lifecycle)',  file: 'scanner.test.js',   expect: 26 },
   // The audit needs python (OpenSSL) as an oracle, so it is skipped with a
   // loud warning rather than silently passing when python is absent.
   { name: 'Adversarial audit',           file: 'audit.mjs',         expect: 24, needs: 'python' },
@@ -107,13 +108,14 @@ if (anyFail) {
 // ------------------------------------------------------------- next: browser
 
 console.log(`
-${C.cyan}Steps 1-2 are proven. The checkpoint above confirms the Web Crypto
-path agrees with the pure-JS reference.${C.reset}
+${C.cyan}Steps 1-3 are proven: the maths, the payloads, and the scanner
+(synthetic QR images decoded by the vendored jsQR, plus the camera
+lifecycle driven by fakes).${C.reset}
 
 ${C.bold}Still unknown, and only answerable on a real phone:${C.reset}
   - secure context / HTTPS
   - whether this browser permits HMAC-SHA1
-  - camera access
+  - real camera: focus, glare, and decode latency on cheap hardware
 
 ${C.bold}To check those:${C.reset}
   node AuRA-QR/check.js --serve

@@ -1,4 +1,4 @@
-﻿import json
+import json
 from pathlib import Path
 p = Path('package-lock.json')
 lock = json.loads(p.read_text())
