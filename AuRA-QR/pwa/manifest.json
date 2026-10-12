@@ -1,0 +1,12 @@
+{
+  "name": "AuRA QR",
+  "short_name": "AuRA",
+  "description": "Student check-in by QR challenge",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "icons": []
+}

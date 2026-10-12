@@ -40,6 +40,9 @@ const SUITES = [
   // Drives pwa/index.html itself: camera enrolment through the real button, then
   // the response QR read back off the canvas by the real jsQR.
   { name: 'PWA shell in a browser',    file: 'e2e/app.e2e.mjs',     expect: 17, needs: 'browser' },
+  // Airplane mode: load once, refuse everything at the origin, reload, and
+  // require a full enrolment to complete from cache alone.
+  { name: 'Offline / airplane mode',  file: 'e2e/offline.e2e.mjs', expect: 16, needs: 'browser' },
   // The audit needs python (OpenSSL) as an oracle, so it is skipped with a
   // loud warning rather than silently passing when python is absent.
   { name: 'Adversarial audit',           file: 'audit.mjs',         expect: 24, needs: 'python' },

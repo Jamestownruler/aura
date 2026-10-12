@@ -336,6 +336,29 @@ stage(3, 'hygiene');
   });
   if (conflicts.length === 0) pass('no unresolved merge conflict markers');
   else fail(`${conflicts.length} file(s) contain conflict markers`, conflicts.slice(0, 3).join(', '));
+
+  // (e) AuRA-QR ships with ZERO third-party scripts. Not tidiness: pwa/storage.js
+  // keeps an HMAC secret in localStorage and its whole security argument is that
+  // the page runs only audited code with no remote content. A CDN font or an
+  // analytics tag voids that reasoning SILENTLY, because nothing breaks.
+  //
+  // e2e/app.e2e.mjs asserts this at runtime; this asserts it statically, for
+  // markup that never loads. The PWA files live at the workspace root, not
+  // under REPO, hence joining from WS.
+  {
+    const remote = [];
+    for (const f of gitFiles(['ls-files', '--', 'AuRA-QR'])) {
+      if (!f.endsWith('.html')) continue;
+      const abs = join(WS, f);
+      if (!existsSync(abs)) continue;
+      const html = readFileSync(abs, 'utf8');
+      for (const m of html.matchAll(/<(?:script|link|img|iframe)\b[^>]*?\b(?:src|href)\s*=\s*["'](?:https?:)?\/\//gi)) {
+        remote.push(`${f}: ${m[0].slice(0, 60)}`);
+      }
+    }
+    if (remote.length === 0) pass('AuRA-QR has no remote script or asset references');
+    else fail(`${remote.length} remote reference(s) in the PWA — voids the localStorage secret posture`, remote.slice(0, 3).join(' | '));
+  }
 }
 
 // ============================================== 4. DB VERSION INTEGRITY

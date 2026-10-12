@@ -345,6 +345,22 @@ $('settingsInfo').textContent = store.list().length
 app.refresh();
 window.__auraApp = app;   // the e2e harness drives this
 window.__auraReady = true;
+
+// --- service worker -------------------------------------------------------
+//
+// Registered AFTER boot so a worker installing in the background can never
+// delay first paint. Offline is only guaranteed from the SECOND load onwards,
+// which is inherent to service workers -- the first visit must reach the
+// network at least once.
+//
+// Deliberately no update prompt: this is a kiosk-side PWA on a managed device,
+// and a "reload to update?" dialog during a check-in would be exactly the kind
+// of silent interruption docs/kiosk-mode.md rules out.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js')
+    .then((reg) => { window.__auraSW = reg; })
+    .catch((e) => console.warn('service worker registration failed:', e.message));
+}
 </script>
 </body>
 </html>
