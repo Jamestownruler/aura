@@ -1,0 +1,244 @@
+// Payload schema conformance for AuRA-QR, step 2 of AuRA-QR/PWA-PLAN.md.
+// Run: node AuRA-QR/payloads.test.js
+//
+// Emphasis on the cases that actually bite in production:
+//   - roster names containing commas, ampersands, and Filipino diacritics
+//   - the challenge must NOT contain a secret (the security-critical invariant)
+//   - malformed input fails loudly rather than decoding to something plausible
+
+import {
+  decodePayload,
+  encodeChallenge,
+  encodeEnrolment,
+  encodePayload,
+  encodeResponse,
+  isValidLrn,
+  isValidNonce,
+  isValidResponse,
+  isValidSecret,
+  normaliseLrn,
+  PAYLOAD_SCHEME,
+  PAYLOAD_VERSION,
+  PAYLOAD_TYPES,
+} from './pwa/payloads.js';
+
+let passed = 0;
+let failed = 0;
+
+const check = (name, condition, detail = '') => {
+  if (condition) {
+    passed++;
+    console.log(`PASS ${name}${detail ? ' — ' + detail : ''}`);
+  } else {
+    failed++;
+    console.log(`FAIL ${name}${detail ? ' — ' + detail : ''}`);
+  }
+};
+
+const throws = (fn, label, expectSubstring) => {
+  try {
+    fn();
+    check(label, false, 'did NOT throw');
+  } catch (error) {
+    const ok = expectSubstring
+      ? String(error.message).includes(expectSubstring)
+      : true;
+    check(label, ok, ok ? `"${error.message}"` : `wrong reason: ${error.message}`);
+  }
+};
+
+// ------------------------------------------------------------- round trips
+
+console.log('=== enrolment round trip ===\n');
+{
+  const student = {
+    lrn: '107901160027',
+    name: 'Docdocil, Mc Jovan V.',
+    section: 'am',
+    secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
+  };
+  const payload = encodeEnrolment(student);
+  check('scheme is aura://', payload.startsWith('aura://e?'), payload.slice(0, 24) + '…');
+
+  const decoded = decodePayload(payload);
+  check('type is e', decoded.type === 'e');
+  check('lrn survives', decoded.lrn === student.lrn, decoded.lrn);
+  check('name with a comma survives', decoded.name === student.name, decoded.name);
+  check('section survives', decoded.section === 'am', decoded.section);
+  check('secret survives', decoded.secret === student.secret);
+  check('version is 1', decoded.v === PAYLOAD_VERSION);
+
+  // `v` must be a NUMBER, not the string "1" that URLSearchParams yields. A
+  // payload where `decoded.v === 1` is false would have every valid QR
+  // rejected by a naive version check in the app — the kind of bug that only
+  // shows up once a phone is pointed at a real screen.
+  check(
+    'version is a number, not a string',
+    typeof decoded.v === 'number',
+    `typeof = ${typeof decoded.v} (${JSON.stringify(decoded.v)})`
+  );
+
+  // The comma is the common case in this roster, not an edge case — every
+  // entry is "Surname, Given".
+  check('payload percent-encodes the comma', payload.includes('Docdocil%2C'), 'comma escaped');
+}
+
+// Diacritics. DepEd rosters are full of ñ and é; a mojibake here would show a
+// student's name mangled in their own header.
+console.log('\n=== names with diacritics and special characters ===\n');
+{
+  const names = [
+    'Añon, Jr. Niño',
+    "O'Brien, Sean",
+    'Dela Cruz, Maria & Rosa',
+    '陈, 伟明',
+    'Smith, A. B.',
+  ];
+  let allOk = true;
+  for (const name of names) {
+    const payload = encodeEnrolment({
+      lrn: '107901160027',
+      name,
+      section: 'pm',
+      secret: 'GEZDGNBVGY3TQOJQ',
+    });
+    const got = decodePayload(payload).name;
+    if (got !== name) {
+      allOk = false;
+      console.log(`   lost: ${JSON.stringify(name)} -> ${JSON.stringify(got)}`);
+    }
+  }
+  check('all names round trip byte-for-byte', allOk, `${names.length} names`);
+}
+
+// --------------------------------------------------------------- challenge
+
+console.log('\n=== challenge ===\n');
+{
+  const nonce = '4b81e0a1c2d3e4f5a6b7c8d9e0f1a2b3';
+  const payload = encodeChallenge({ lrn: '107901160027', nonce });
+  const decoded = decodePayload(payload);
+
+  check('type is c', decoded.type === 'c');
+  check('lrn survives', decoded.lrn === '107901160027');
+  check('nonce survives', decoded.nonce === nonce);
+  check('nonce is 32 hex chars', isValidNonce(decoded.nonce), decoded.nonce);
+
+  // THE security invariant. If a challenge ever carried a secret, the phone
+  // would need no enrolment and any QR reader would pass — the factor would
+  // collapse. Asserted rather than trusted because it is invisible in review.
+  check(
+    'SECURITY: challenge carries NO secret field',
+    !('secret' in decoded),
+    `keys = ${Object.keys(decoded).join(',')}`
+  );
+  check('SECURITY: challenge payload text contains no "secret"', !payload.includes('secret'));
+
+  // Two challenges for the same student must differ — that difference is the
+  // entire anti-replay property.
+  const other = encodeChallenge({ lrn: '107901160027', nonce: 'ffffffffffffffffffffffffffffffff' });
+  check('two challenges for one student differ', payload !== other);
+}
+
+// ---------------------------------------------------------------- response
+
+console.log('\n=== response ===\n');
+{
+  const payload = encodeResponse({ lrn: '107901160027', resp: '75cd74fde7d153ba' });
+  const decoded = decodePayload(payload);
+  check('type is r', decoded.type === 'r');
+  check('resp survives', decoded.resp === '75cd74fde7d153ba', decoded.resp);
+  check('resp is 16 hex chars', isValidResponse(decoded.resp));
+  check('response carries no secret', !('secret' in decoded));
+  check('response carries no nonce', !('nonce' in decoded));
+}
+
+// -------------------------------------------------------------- validation
+
+console.log('\n=== malformed input is rejected ===\n');
+{
+  throws(() => decodePayload('not-a-payload'), 'rejects non-aura scheme', 'not an aura payload');
+  throws(() => decodePayload('aura://e'), 'rejects payload with no query', 'no query string');
+  throws(
+    () => decodePayload('aura://x?v=1&lrn=1&name=a&section=am&secret=BASE32AAAAAAAAAAAA'),
+    'rejects unknown type',
+    'unknown payload type'
+  );
+  throws(
+    () => decodePayload('aura://e?v=99&lrn=107901160027&name=A&section=am&secret=AAAAAAAA'),
+    'rejects unsupported version',
+    'unsupported version'
+  );
+  throws(
+    () => decodePayload('aura://c?v=1&lrn=107901160027'),
+    'rejects challenge with no nonce',
+    'missing "nonce"'
+  );
+  throws(
+    () => decodePayload('aura://e?v=1&lrn=107901160027&name=A&section=zz&secret=AAAAAAAA'),
+    'rejects unknown section',
+    'section must be one of'
+  );
+  throws(
+    () => decodePayload('aura://e?v=1&lrn=107901160027&name=&section=am&secret=AAAAAAAA'),
+    'rejects empty required field',
+    'missing "name"'
+  );
+  throws(
+    () => decodePayload('aura://c?v=1&lrn=1&nonce=' + 'a'.repeat(2000)),
+    'rejects oversized payload',
+    'too long'
+  );
+  throws(() => decodePayload(null), 'rejects non-string input');
+  throws(() => encodePayload('zzz', { lrn: '1' }), 'rejects unknown type on encode');
+}
+
+// ----------------------------------------------------------- field helpers
+
+console.log('\n=== field helpers ===\n');
+{
+  check('normaliseLrn strips formatting', normaliseLrn(' 1079-0116-0027 ') === '107901160027', normaliseLrn(' 1079-0116-0027 '));
+  check('valid 12-digit LRN accepted', isValidLrn('107901160027'));
+  check('placeholder 9-prefixed LRN accepted', isValidLrn('912345678901'));
+  check('short LRN rejected', !isValidLrn('12345'));
+  check('non-numeric LRN rejected', !isValidLrn('10790116002a'));
+  check('uppercase secret accepted', isValidSecret('GEZDGNBVGY3TQOJQ'));
+  check('lowercase secret accepted', isValidSecret('gezdgnbvgy3tqojq'));
+  check('secret with digit 1 rejected (not base32)', !isValidSecret('GEZDGNBV1GY3TQ'));
+  check('uppercase nonce accepted', isValidNonce('4B81E0A1C2D3E4F5A6B7C8D9E0F1A2B3'));
+  check('short nonce rejected', !isValidNonce('deadbeef'));
+  check('short response rejected', !isValidResponse('deadbeef'));
+}
+
+// ------------------------------------------------------ payload inventory
+
+console.log('\n=== schema inventory ===\n');
+{
+  check('three payload types', PAYLOAD_TYPES.length === 3, PAYLOAD_TYPES.join(', '));
+  check('scheme is aura', PAYLOAD_SCHEME === 'aura');
+
+  // Every type must be buildable and parseable in one pass.
+  const samples = {
+    e: encodeEnrolment({ lrn: '107901160027', name: 'Test, T.', section: 'am', secret: 'GEZDGNBVGY3TQOJQ' }),
+    c: encodeChallenge({ lrn: '107901160027', nonce: '4b81e0a1c2d3e4f5a6b7c8d9e0f1a2b3' }),
+    r: encodeResponse({ lrn: '107901160027', resp: '75cd74fde7d153ba' }),
+  };
+  let ok = true;
+  for (const type of PAYLOAD_TYPES) {
+    try {
+      if (decodePayload(samples[type]).type !== type) ok = false;
+    } catch {
+      ok = false;
+    }
+  }
+  check('every type round trips', ok);
+
+  // Payload length matters: it drives QR version and therefore scan
+  // reliability at a distance.
+  for (const type of PAYLOAD_TYPES) {
+    console.log(`   ${type} = ${samples[type].length} chars`);
+  }
+}
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed === 0 ? 0 : 1);
