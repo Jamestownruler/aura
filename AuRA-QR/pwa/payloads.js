@@ -126,6 +126,24 @@ export const decodePayload = (raw) => {
     params.set('section', section);
   }
 
+  // Nonce and response shapes are validated HERE, at the decode boundary.
+  //
+  // Without this, a non-hex or odd-length nonce passed decode and only failed
+  // inside hexDecode(), which threw in the MIDDLE of the crypto step. app.js
+  // caught that as a signing failure -- so a malformed QR told the student
+  // "this browser blocked the signing step" instead of "that code is wrong".
+  // isValidNonce/isValidResponse existed but were only ever used by tests.
+  if (type === 'c' && !isValidNonce(params.get('nonce'))) {
+    throw new Error(
+      `decode: nonce must be 32 hex characters, got "${String(params.get('nonce')).slice(0, 40)}"`
+    );
+  }
+  if (type === 'r' && !isValidResponse(params.get('resp'))) {
+    throw new Error(
+      `decode: resp must be 16 hex characters, got "${String(params.get('resp')).slice(0, 40)}"`
+    );
+  }
+
   // Spread FIRST, then pin `type`/`v`. `Object.fromEntries(params)` carries `v`
   // as the STRING "1", and letting it land after `v: version` would silently
   // downgrade the version to a string — so `decoded.v === 1` would be false for

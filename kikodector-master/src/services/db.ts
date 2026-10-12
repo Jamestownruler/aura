@@ -23,10 +23,13 @@ import type { ClassRecord, SectionId } from '../config/sections';
 
 const DB_NAME = 'aura.db';
 // v6 (2026-09-15): students.ridge_vault + students_deleted tombstones.
+// v7 (2026-10-12): qr_secrets — the AuRA QR second factor's per-learner HMAC
+//   secret (AuRA-QR/PWA-PLAN.md step 6). Sealed with the same vault as
+//   biometrics and deliberately kept OUT of sync bundles; see the v7 block.
 // MUST stay in lockstep with the migration blocks below — a version bump
 // without its block (or the reverse) is exactly the fresh-install-vs-upgrade
 // split that broke v1→v2 installs before (docs/HANDOFF-2026-09-13.md §6).
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 
 // Legacy AsyncStorage keys — kept in sync with the pre-SQLite services.
 const LEGACY_ENROLLMENTS_KEY = '@aura_local_enrollments';
@@ -190,6 +193,27 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
         [student.lrn, student.name, student.gender, nowIso(), nowIso()]
       );
     }
+  }
+
+  if (currentVersion <= 6) {
+    // v7 (step 6a, AuRA-QR/PWA-PLAN.md): one HMAC secret per learner, shown
+    // once as an enrolment QR. Sealed with sealString/openString (AES-GCM, key
+    // in the Android Keystore) — a bare secret in the clear would be the only
+    // unprotected credential in the database.
+    //
+    // NO synced_at column, and buildBundle() never reads this table: every
+    // other factor already stays on-device, and a routine attendance backup
+    // that carried each student's check-in secret would be a far larger blast
+    // radius. Recovery from a wipe is the separate, teacher-handled factors
+    // export (PWA-PLAN §7 option C), not the outbox.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS qr_secrets (
+        lrn TEXT PRIMARY KEY NOT NULL,
+        secret_vault TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `);
   }
 
   if (currentVersion <= 5) {
@@ -583,6 +607,9 @@ export const dbService = {
       nowIso()
     );
     await db.runAsync('DELETE FROM students WHERE lrn = ?', lrn);
+    // Delete the learner's QR factor too. "Delete student data" must be true
+    // for the QR factor the same way it is for the tombstoned biometrics.
+    await db.runAsync('DELETE FROM qr_secrets WHERE lrn = ?', lrn);
   },
 
   /**
@@ -593,6 +620,7 @@ export const dbService = {
   async deleteAllStudents(): Promise<void> {
     const db = await getDb();
     await db.runAsync('DELETE FROM students');
+    await db.runAsync('DELETE FROM qr_secrets');
     for (const student of LOCAL_STUDENTS) {
       await db.runAsync(
         'INSERT INTO students_deleted (lrn, deleted_at) VALUES (?, ?) ON CONFLICT(lrn) DO NOTHING',
@@ -822,6 +850,71 @@ export const dbService = {
   async deleteAttendanceByLRN(lrn: string): Promise<void> {
     const db = await getDb();
     await db.runAsync('DELETE FROM attendance WHERE lrn = ?', lrn);
+  },
+
+  // ---------------------------------------------------------------- QR factor
+
+  /**
+   * The stored HMAC secret for one learner, decrypted; undefined when absent.
+   *
+   * Returns undefined (never throws) on a vault that will not open: a learner
+   * with no recoverable secret must re-enrol, and a check-in attempt needs to
+   * say so rather than crash the screen.
+   */
+  async getQrSecret(lrn: string): Promise<string | undefined> {
+    const db = await getDb();
+    const row = await db.getFirstAsync<{ secret_vault: string | null }>(
+      'SELECT secret_vault FROM qr_secrets WHERE lrn = ?',
+      lrn
+    );
+    if (!row) return undefined;
+    return openString(row.secret_vault);
+  },
+
+  /**
+   * Store or replace a learner's HMAC secret (Base32, 160-bit).
+   *
+   * Replace-on-conflict on purpose: a replaced phone is the normal case, and
+   * re-issuing must rotate the secret (the old phone's responses stop
+   * verifying), not append a second one (PWA-PLAN §4).
+   */
+  async setQrSecret(lrn: string, secretBase32: string): Promise<void> {
+    const db = await getDb();
+    const sealed = await sealString(secretBase32);
+    if (!sealed) throw new Error('qr: no vault available, secret not stored');
+    await db.runAsync(
+      `INSERT INTO qr_secrets (lrn, secret_vault, created_at, updated_at)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(lrn) DO UPDATE SET
+         secret_vault = excluded.secret_vault,
+         updated_at = excluded.updated_at`,
+      lrn,
+      sealed,
+      nowIso(),
+      nowIso()
+    );
+  },
+
+  /** Vault PRESENCE only — never decrypts (same rule as the biometric states). */
+  async hasQrSecret(lrn: string): Promise<boolean> {
+    const db = await getDb();
+    const row = await db.getFirstAsync<{ n: number }>(
+      'SELECT 1 AS n FROM qr_secrets WHERE lrn = ?',
+      lrn
+    );
+    return Boolean(row);
+  },
+
+  /** LRNs that hold a QR factor, for the enrolment list. */
+  async getQrSecretLrns(): Promise<string[]> {
+    const db = await getDb();
+    const rows = await db.getAllAsync<{ lrn: string }>('SELECT lrn FROM qr_secrets');
+    return rows.map((row) => row.lrn);
+  },
+
+  async deleteQrSecret(lrn: string): Promise<void> {
+    const db = await getDb();
+    await db.runAsync('DELETE FROM qr_secrets WHERE lrn = ?', lrn);
   },
 
   // -------------------------------------------------------------- settings kv

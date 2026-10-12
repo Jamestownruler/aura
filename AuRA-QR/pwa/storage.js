@@ -103,7 +103,8 @@ export class EnrolmentStore {
     };
 
     this.#backend.setItem(this.#key(lrn), JSON.stringify(record));
-    this.#index().add(lrn);
+    // The key is now in the keyspace; #index() reconciles from it and persists.
+    this.#index();
     return record;
   }
 
@@ -122,7 +123,7 @@ export class EnrolmentStore {
       // falls back to "Not enrolled" and the student can re-scan. Crashing here
       // would strand a working device over one bad byte.
       this.#backend.removeItem(key);
-      this.#index().delete(normaliseLrn(lrn));
+      this.#index();
       return null;
     }
 
@@ -155,7 +156,8 @@ export class EnrolmentStore {
   remove(lrn) {
     const key = this.#key(normaliseLrn(lrn));
     this.#backend.removeItem(key);
-    this.#index().delete(normaliseLrn(lrn));
+    // The key is gone from the keyspace; #index() reconciles it away.
+    this.#index();
   }
 
   clear() {
@@ -184,15 +186,34 @@ export class EnrolmentStore {
       })()
     );
 
-    // Rebuild from the keyspace.
-    const found = new Set();
-    for (let i = 0; i < this.#backend.length; i++) {
-      const key = this.#backend.key(i);
-      if (typeof key === 'string' && key.startsWith(STORAGE_PREFIX)) {
-        found.add(key.slice(STORAGE_PREFIX.length));
+    // The keyspace is the source of truth, so reconcile UNCONDITIONALLY.
+    //
+    // This used to be guarded by `if (found.size > 0 || index.size === 0)`,
+    // which skipped the reconcile in exactly the case that needed it: a stale
+    // index entry with no matching key -- the last enrolment removed, or a
+    // record whose JSON was corrupt and got cleaned up by get(). Both bugs in
+    // the old versions collided on the last record:
+    //   1. the guard skipped when the keyspace was empty but the index was not;
+    //   2. the returned Set was mutated by callers (.add/.delete) AFTER it had
+    //      already been persisted, so those mutations were silently lost.
+    // list() then reported a phantom LRN forever while has()/get() said false,
+    // and app.js picks its state from list().length -- so the phone landed in
+    // ENROLLED with an empty student list and a "Not enrolled" badge.
+    //
+    // The guard existed to avoid wiping a good index when the backend cannot be
+    // enumerated, so THAT is what is checked instead. save()/remove() change the
+    // key BEFORE calling this, so the reconcile carries their change; there is
+    // no separate add/delete left to lose.
+    const canEnumerate =
+      typeof this.#backend.key === 'function' && typeof this.#backend.length === 'number';
+    if (canEnumerate) {
+      const found = new Set();
+      for (let i = 0; i < this.#backend.length; i++) {
+        const key = this.#backend.key(i);
+        if (typeof key === 'string' && key.startsWith(STORAGE_PREFIX)) {
+          found.add(key.slice(STORAGE_PREFIX.length));
+        }
       }
-    }
-    if (found.size > 0 || index.size === 0) {
       for (const lrn of index) if (!found.has(lrn)) index.delete(lrn);
       for (const lrn of found) index.add(lrn);
     }

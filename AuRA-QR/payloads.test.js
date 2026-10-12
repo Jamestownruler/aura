@@ -192,6 +192,26 @@ console.log('\n=== malformed input is rejected ===\n');
   );
   throws(() => decodePayload(null), 'rejects non-string input');
   throws(() => encodePayload('zzz', { lrn: '1' }), 'rejects unknown type on encode');
+
+  // Shape validation now happens at the decode boundary. Before this, these
+  // passed decode and threw inside hexDecode() during the crypto step, where
+  // app.js labelled them CRYPTO_UNAVAILABLE -- a wrong diagnosis shown to the
+  // student.
+  throws(
+    () => decodePayload('aura://c?v=1&lrn=107901160027&nonce=' + 'z'.repeat(32)),
+    'rejects a non-hex nonce',
+    'nonce'
+  );
+  throws(
+    () => decodePayload('aura://c?v=1&lrn=107901160027&nonce=abc'),
+    'rejects an odd-length nonce',
+    'nonce'
+  );
+  throws(
+    () => decodePayload('aura://r?v=1&lrn=107901160027&resp=deadbeef'),
+    'rejects a too-short response',
+    'resp'
+  );
 }
 
 // ----------------------------------------------------------- field helpers

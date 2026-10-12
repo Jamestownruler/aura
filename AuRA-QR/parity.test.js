@@ -243,6 +243,70 @@ console.log('\n=== generated secrets round trip ===\n');
   check('nonces are unique', generateNonceWeb() !== generateNonceWeb());
 }
 
+// ------------------------------------------- kiosk TS port (step 6b)
+//
+// The kiosk recomputes the HMAC in TypeScript
+// (kikodector-master/src/features/biometrics/qr/hmacSha1.ts). If it disagreed
+// with the reference in any way, EVERY check-in would fail with no local
+// symptom, so it is asserted equal here, case for case. Node >= 23/24 strips TS
+// types on import, so the port runs directly; on an older runtime this is
+// SKIPPED LOUDLY rather than silently passing.
+console.log('\n=== kiosk TS port parity (step 6b) ===\n');
+{
+  let ts = null;
+  let skipReason = null;
+  try {
+    ts = await import('../kikodector-master/src/features/biometrics/qr/hmacSha1.ts');
+  } catch (error) {
+    skipReason = error && error.code === 'ERR_UNKNOWN_FILE_EXTENSION'
+      ? 'this Node cannot import .ts directly (needs >= 23)'
+      : (error?.message ?? String(error));
+  }
+
+  if (!ts) {
+    console.log(`  SKIP  kiosk TS parity — ${skipReason}`);
+  } else {
+    for (const c of RFC2202_HMAC_SHA1) {
+      const port = hexEncode(ts.hmacSha1(c.key, c.data));
+      check(`${c.label}: TS port matches RFC 2202`, port === c.expected, port);
+    }
+
+    let vectorsOk = true;
+    for (const v of RFC6238_VECTORS) {
+      for (const digits of [6, 8]) {
+        const counter = Math.floor(v.t / RFC6238_PERIOD);
+        if (ts.totpAtCounter(SEED_BASE32, counter, digits) !== totpAtCounter(SEED_BASE32, counter, digits)) {
+          vectorsOk = false;
+        }
+      }
+    }
+    check('TS port agrees with the JS reference on every RFC 6238 vector',
+      vectorsOk, '12 vector x digit cases');
+
+    check('TS challengeResponse === JS challengeResponse',
+      ts.challengeResponse(SEED_BASE32, SAMPLE_NONCE) === challengeResponse(SEED_BASE32, SAMPLE_NONCE),
+      ts.challengeResponse(SEED_BASE32, SAMPLE_NONCE));
+    check('TS challengeResponse === Web Crypto challengeResponse',
+      ts.challengeResponse(SEED_BASE32, SAMPLE_NONCE) ===
+        (await challengeResponseWeb(SEED_BASE32, SAMPLE_NONCE)));
+
+    // Randomized cross-check across the shapes the kiosk actually sees.
+    let fuzzOk = true;
+    for (let i = 0; i < 200 && fuzzOk; i++) {
+      const secret = generateSecretWeb();
+      const counter = Math.floor(Math.random() * 0x1_0000_0000);
+      if (ts.totpAtCounter(secret, counter, 6) !== totpAtCounter(secret, counter, 6)) fuzzOk = false;
+      const nonce = generateNonceWeb();
+      if (ts.challengeResponse(secret, nonce) !== challengeResponse(secret, nonce)) fuzzOk = false;
+    }
+    check('TS port matches the reference across 200 random secret/counter/nonce cases', fuzzOk);
+
+    check('TS port rejects a malformed secret the same way', (() => {
+      try { ts.base32Decode('not-base32!'); return false; } catch { return true; }
+    })());
+  }
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed === 0) {
   console.log('\nCHECKPOINT PASSED — the Web Crypto path agrees with the reference.');

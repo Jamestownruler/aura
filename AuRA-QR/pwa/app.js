@@ -219,6 +219,23 @@ export function createApp({ store, challengeResponse = challengeResponseWeb, onC
     return snapshot();
   }
 
+  /**
+   * A camera failure is not a scanned payload, so it needs its own entry
+   * point rather than being smuggled through onScanned().
+   *
+   * index.html used to call onScanned('') on permission denial, which
+   * decodePayload rejected as "not an AuRA code" -- telling the student to
+   * re-point a camera they were never allowed to use. CAMERA_DENIED and
+   * CAMERA_UNAVAILABLE were defined but never produced anywhere; this is what
+   * produces them.
+   */
+  function cameraError(kind, message) {
+    result = kind === ResultKind.CAMERA_DENIED ? ResultKind.CAMERA_DENIED : ResultKind.CAMERA_UNAVAILABLE;
+    lastError = message ?? 'Camera unavailable. Check browser permissions.';
+    setState(AppState.RESULT);
+    return snapshot();
+  }
+
   return {
     get state() { return state; },
     get result() { return result; },
@@ -230,6 +247,7 @@ export function createApp({ store, challengeResponse = challengeResponseWeb, onC
     select,
     refresh,
     onScanned,
+    cameraError,
     reset,
   };
 }

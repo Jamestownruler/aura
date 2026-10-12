@@ -167,6 +167,35 @@ console.log('\n=== storage ===');
   check('clear is safe on an empty store', newStore().clear() === undefined);
 }
 
+// REGRESSION: #index() used to reconcile only when the keyspace was non-empty,
+// and the Set it returned was mutated by callers AFTER being persisted, so the
+// mutation was lost. Both bugs collided on the LAST record: removing it (or
+// cleaning up a corrupt one) left a phantom LRN that list() reported forever
+// while has()/get() said false. app.js derives its state from list().length, so
+// the phone landed in ENROLLED with an empty student list.
+//
+// The pre-existing "remove deletes exactly one" test above removes one of TWO
+// records, which masks the bug, and clear() removes the whole index key.
+{
+  const backend = fakeLocalStorage();
+  const store = createStore({ backend });
+  store.save(enrol());
+  store.remove(LRN);
+  check('removing the last record leaves no phantom in list()',
+    store.list().length === 0 && store.records().length === 0, store.list().join(','));
+  check('and the persisted index is empty',
+    backend.getItem('aura.qr.v1.index') === '[]', backend.getItem('aura.qr.v1.index'));
+}
+{
+  const backend = fakeLocalStorage();
+  const store = createStore({ backend });
+  store.save(enrol());
+  backend.setItem(`${STORAGE_PREFIX}${LRN}`, '{"lrn":"107');
+  store.get(LRN); // reads as absent and cleans up the corrupt key
+  check('cleaning up the last corrupt record leaves no phantom in list()',
+    store.list().length === 0, store.list().join(','));
+}
+
 // ------------------------------------------------------------ state machine
 
 console.log('\n=== state machine ===');
@@ -291,6 +320,33 @@ console.log('\n=== state machine ===');
     app.result === ResultKind.CRYPTO_UNAVAILABLE, app.result);
   check('and names the reason', /not permitted/.test(app.lastError), app.lastError);
   check('and produces no response rather than a wrong one', app.responsePayload === null);
+}
+
+{
+  // REGRESSION: a malformed nonce is an INVALID payload, not a crypto failure.
+  // decodePayload did not validate the nonce shape, so hexDecode threw inside
+  // challengeResponse and answer()'s catch labelled it CRYPTO_UNAVAILABLE --
+  // telling the student their browser was broken when the QR was simply wrong.
+  const store = newStore();
+  const app = createApp({ store, challengeResponse: async () => 'deadbeefdeadbeef' });
+  await app.onScanned(enrol());
+  await app.onScanned('aura://c?v=1&lrn=' + LRN + '&nonce=' + 'z'.repeat(32));
+  check('a malformed nonce is INVALID_PAYLOAD, not a crypto failure',
+    app.result === ResultKind.INVALID_PAYLOAD, app.result);
+  check('and says the nonce is the problem, not the browser',
+    /nonce/i.test(app.lastError), app.lastError);
+}
+
+{
+  // Camera denial is not a scanned payload, so it has its own entry point.
+  // Before cameraError existed, index.html fed '' through onScanned() and the
+  // student saw "That QR is not an AuRA code" for a permission prompt they
+  // never got to answer.
+  const app = createApp({ store: newStore(), challengeResponse: async () => 'x' });
+  app.cameraError(ResultKind.CAMERA_DENIED, 'Camera permission denied.');
+  check('cameraError lands in RESULT with a camera result kind',
+    app.state === AppState.RESULT && app.result === ResultKind.CAMERA_DENIED, app.result);
+  check('and carries the camera reason', /permission denied/i.test(app.lastError), app.lastError);
 }
 
 {

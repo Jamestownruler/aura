@@ -88,7 +88,13 @@
        instead of square — too short to hold a 33-module code. */
     flex: none;
     width: min(84vw, 66vh); height: min(84vw, 66vh);
-    background: #fff; border-radius: 14px; padding: 10px;
+    /* NO padding. renderToCanvas() measures clientWidth, which INCLUDES
+       padding, but a canvas bitmap renders into the CONTENT box (minus
+       padding). The old 10px padding therefore made the drawn code ~6% smaller
+       than the module math assumed — a fractional scale, exactly what
+       qr-render.js's integer-module rule exists to avoid. The white quiet zone
+       is already drawn by renderToCanvas (4 modules), so no padding is needed. */
+    background: #fff; border-radius: 14px;
   }
   ul.students { list-style: none; padding: 0; margin: 0; width: 100%; max-width: 420px; }
   ul.students li { margin-bottom: 8px; }
@@ -278,8 +284,19 @@ function startScan() {
       app.onScanned(text);
     })
     .onStateChange((state, detail) => {
+      // The scanner reports the two camera failure modes directly. Feeding ''
+      // through onScanned() (the old behaviour) mislabelled a permission denial
+      // as a bad QR code.
       if (state === ScannerState.DENIED) {
-        app.onScanned(''); // lands in RESULT with a reason
+        app.cameraError(
+          ResultKind.CAMERA_DENIED,
+          'Camera permission was denied. Allow camera access for this site, then try again.'
+        );
+      } else if (state === ScannerState.UNAVAILABLE) {
+        app.cameraError(
+          ResultKind.CAMERA_UNAVAILABLE,
+          'No usable camera. Check that this device has one and it is not in use.'
+        );
       }
     });
 

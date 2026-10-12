@@ -6,7 +6,10 @@ const reactPerf = require('eslint-plugin-react-perf');
 module.exports = defineConfig([
   expoConfig,
   {
-    ignores: ["dist/*"],
+    // Vendored third-party code is copied in byte-identical to what was
+    // reviewed (and to what the phone ships), so it is not held to this
+    // project's style rules. Same reasoning as AuRA-QR/pwa/vendor.
+    ignores: ["dist/*", "src/features/biometrics/qr/vendor/*"],
   },
   {
     // RN performance ruleset (argent-react-native-optimization Phase 1).

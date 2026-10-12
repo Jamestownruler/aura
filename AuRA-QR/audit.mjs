@@ -209,6 +209,70 @@ async function oracleHmac(keyHex, msgHex) {
   );
 }
 
+// --- 1d. the kiosk's TypeScript port, directly against the oracle ----------
+//
+// parity.test.js ties src/features/biometrics/qr/hmacSha1.ts to the JS
+// reference, and section 1 above ties the reference to OpenSSL -- but that is
+// only transitively safe while the parity link holds. This checks the kiosk
+// port against the oracle directly, so a broken link cannot hide behind it.
+// Skipped LOUDLY on a runtime that cannot import .ts (needs Node >= 23).
+{
+  let ts = null;
+  let skipReason = null;
+  try {
+    ts = await import('../kikodector-master/src/features/biometrics/qr/hmacSha1.ts');
+  } catch (error) {
+    skipReason = error && error.code === 'ERR_UNKNOWN_FILE_EXTENSION'
+      ? 'this Node cannot import .ts directly (needs >= 23)'
+      : (error?.message ?? String(error));
+  }
+
+  if (!ts) {
+    console.log(`  SKIP  kiosk TS port vs OpenSSL — ${skipReason}\n`);
+  } else {
+    const nonceLens2 = [8, 16, 32, 48, 64];
+    let cases = 0;
+    let mismatches = 0;
+    const bad = [];
+
+    for (let i = 0; i < 40; i++) {
+      const keyLen = pick([1, 20, 32, 63, 64, 65, 131]);
+      const key = new Uint8Array(Array.from({ length: keyLen }, () => randInt(256)));
+      const msg = new Uint8Array(Array.from({ length: randInt(200) }, () => randInt(256)));
+      const ours = hexEncode(ts.hmacSha1(key, msg));
+      const theirs = await oracleHmac(hexEncode(key), hexEncode(msg));
+      cases++;
+      if (ours !== theirs) { mismatches++; if (bad.length < 3) bad.push(`HMAC key=${keyLen}B ${ours} != ${theirs}`); }
+    }
+
+    for (let i = 0; i < 30; i++) {
+      const secret = randSecret(pick(B32_SAFE_LENGTHS));
+
+      const counter = randInt(0x1000000000);
+      cases++;
+      const expectedTotp = await oracle.totp(secret, counter, 6);
+      if (ts.totpAtCounter(secret, counter, 6) !== expectedTotp) {
+        mismatches++;
+        if (bad.length < 3) bad.push(`TOTP T=${counter}`);
+      }
+
+      const nonce = hexEncode(new Uint8Array(Array.from({ length: pick(nonceLens2) }, () => randInt(256))));
+      cases++;
+      const expectedResp = await oracle.response(secret, nonce);
+      if (ts.challengeResponse(secret, nonce) !== expectedResp) {
+        mismatches++;
+        if (bad.length < 3) bad.push(`response nonce=${nonce.slice(0, 12)}…`);
+      }
+    }
+
+    check(
+      'kiosk TS port (hmacSha1.ts) matches OpenSSL directly',
+      mismatches === 0,
+      mismatches === 0 ? `${cases} comparisons` : `${mismatches}/${cases} MISMATCH: ${bad.join(' | ')}`
+    );
+  }
+}
+
 // ================================================== 2. PROPERTY-BASED
 
 console.log('\n=== 2. property-based invariants ===\n');

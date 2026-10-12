@@ -72,8 +72,10 @@ export const scanFrame = (rgba, width, height, opts = {}) => {
  * introducing greys the binariser has to threshold. This runs on every frame on
  * a low-end device, so the cheaper path is also the better one here.
  *
- * The 0.5px centring offset stops the sample landing exactly between two source
- * pixels, which otherwise produces a systematic 1px shift in the output.
+ * Sampling is the TOP-LEFT of each destination cell (Math.floor of the scaled
+ * index), not its centre -- an earlier comment here claimed a 0.5px centring
+ * offset that the code never applied. Top-left sampling is deliberate and
+ * consistent; a centre sample would be `Math.floor((y + 0.5) * yRatio)`.
  */
 export const downscaleRgba = (src, srcW, srcH, dstW, dstH) => {
   const out = new Uint8ClampedArray(dstW * dstH * 4);

@@ -27,9 +27,9 @@ const PORT = Number(process.env.PORT || 5188);
 
 const SUITES = [
   { name: 'HMAC core (pure JS reference)', file: 'hmac-core.test.js', expect: 39 },
-  { name: 'Payload schemas',             file: 'payloads.test.js',  expect: 65 },
-  { name: 'Storage + state machine',   file: 'storage.test.js',   expect: 54 },
-  { name: 'Web Crypto parity',           file: 'parity.test.js',    expect: 31 },
+  { name: 'Payload schemas',             file: 'payloads.test.js',  expect: 68 },
+  { name: 'Storage + state machine',   file: 'storage.test.js',   expect: 61 },
+  { name: 'Web Crypto parity',           file: 'parity.test.js',    expect: 39 },
   { name: 'Scanner (jsQR + lifecycle)',  file: 'scanner.test.js',   expect: 30 },
   // The fake-camera renderer is checked separately and cheaply: if it emits
   // malformed video every browser scenario below fails for a reason that has
@@ -45,7 +45,7 @@ const SUITES = [
   { name: 'Offline / airplane mode',  file: 'e2e/offline.e2e.mjs', expect: 16, needs: 'browser' },
   // The audit needs python (OpenSSL) as an oracle, so it is skipped with a
   // loud warning rather than silently passing when python is absent.
-  { name: 'Adversarial audit',           file: 'audit.mjs',         expect: 24, needs: 'python' },
+  { name: 'Adversarial audit',           file: 'audit.mjs',         expect: 25, needs: 'python' },
 ];
 
 const C = {
