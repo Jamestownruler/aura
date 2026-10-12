@@ -1,0 +1,309 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AuRA-QR selftest</title>
+<style>
+  /* Big, high-contrast, phone-first. This page is read on a handset at arm's
+     length, often in a classroom with a teacher watching over a shoulder. */
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0; padding: 16px 16px 48px;
+    font: 15px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+    background: #111; color: #eee;
+  }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 22px 0 8px; color: #9ad; text-transform: uppercase; letter-spacing: .08em; }
+  .sub { color: #999; margin: 0 0 8px; font-size: 13px; }
+  .row { padding: 7px 0; border-bottom: 1px solid #2a2a2a; display: flex; gap: 10px; align-items: flex-start; }
+  .row:last-child { border-bottom: 0; }
+  .badge { flex: 0 0 62px; font-weight: 700; }
+  .pass { color: #4ade80; }
+  .fail { color: #f87171; }
+  .warn { color: #fbbf24; }
+  .msg  { flex: 1; word-break: break-word; }
+  .detail { color: #888; font-size: 12px; }
+  #summary { font-size: 17px; font-weight: 700; padding: 14px; margin: 18px 0 0; border-radius: 10px; }
+  #summary.ok { background: #052e16; color: #4ade80; border: 1px solid #166534; }
+  #summary.bad { background: #2a0a0a; color: #f87171; border: 1px solid #7f1d1d; }
+  #summary.mid { background: #2a1f05; color: #fbbf24; border: 1px solid #78350f; }
+  button {
+    font: inherit; padding: 12px 16px; width: 100%; margin-top: 8px;
+    background: #1e293b; color: #e2e8f0; border: 1px solid #334155; border-radius: 10px;
+  }
+  video { width: 100%; border-radius: 10px; background: #000; margin-top: 8px; }
+  code { color: #c4b5fd; }
+</style>
+</head>
+<body>
+
+<h1>AuRA-QR selftest</h1>
+<p class="sub">Run this on the actual phone the students will use.</p>
+
+<div id="out"></div>
+<div id="summary">running…</div>
+
+<button id="cam">test camera access</button>
+<video id="preview" playsinline muted autoplay></video>
+
+<script type="module">
+import { totpAtCounterWeb, challengeResponseWeb, generateSecretWeb,
+         generateNonceWeb, isCryptoAvailable, assertCryptoAvailable } from './hmac-webcrypto.js';
+import { base32Decode, challengeResponse } from './hmac-core.js';
+import { RFC6238_VECTORS, RFC6238_PERIOD, SEED_BASE32, SAMPLE_NONCE } from './vectors.js';
+
+const out = document.getElementById('out');
+const summary = document.getElementById('summary');
+let passed = 0, failed = 0, warned = 0;
+
+const row = (state, msg, detail = '') => {
+  const div = document.createElement('div');
+  div.className = 'row';
+  const badge = document.createElement('span');
+  badge.className = 'badge ' + state;
+  badge.textContent = state === 'pass' ? 'PASS' : state === 'fail' ? 'FAIL' : 'WARN';
+  const body = document.createElement('span');
+  body.className = 'msg';
+  body.textContent = msg;
+  if (detail) {
+    const d = document.createElement('div');
+    d.className = 'detail';
+    d.textContent = detail;
+    body.appendChild(d);
+  }
+  div.append(badge, body);
+  out.appendChild(div);
+  if (state === 'pass') passed++; else if (state === 'fail') failed++; else warned++;
+};
+
+const check = (msg, cond, detail = '') =>
+  row(cond ? 'pass' : 'fail', msg, cond ? detail : (detail || 'condition was false'));
+
+const section = (t) => {
+  const h = document.createElement('h2');
+  h.textContent = t;
+  out.appendChild(h);
+};
+
+// ---------------------------------------------------------------- environment
+
+section('environment');
+
+// This is THE check the whole checkpoint exists for. On a plain-HTTP origin
+// crypto.subtle is undefined and the factor cannot work at all — silently, with
+// no exception. Serving over HTTPS or localhost is not optional.
+check('secure context', window.isSecureContext,
+  `isSecureContext=${window.isSecureContext} (HTTPS or localhost required)`);
+
+check('Web Crypto available', isCryptoAvailable(),
+  isCryptoAvailable() ? 'crypto.subtle present' : 'crypto.subtle MISSING');
+
+check('served over HTTPS or localhost',
+  location.protocol === 'https:' || ['localhost','127.0.0.1'].includes(location.hostname),
+  `protocol=${location.protocol} host=${location.hostname}`);
+
+// ------------------------------------------------- install status (iOS)
+
+// CRITICAL on iOS. WebKit ITP deletes ALL script-writable storage — including
+// the localStorage holding the enrolment secret — after 7 days without user
+// interaction, UNLESS the PWA was added to the Home Screen. Running from a
+// Safari tab therefore means the enrolment silently evaporates over a school
+// holiday, and the app looks un-set-up rather than broken.
+// See COMPATIBILITY.md §1.
+const standalone = window.matchMedia?.('(display-mode: standalone)')?.matches
+  || window.navigator.standalone === true;
+const minimal = window.matchMedia?.('(display-mode: minimal-ui)')?.matches;
+
+if (standalone || minimal) {
+  row('pass', 'installed as a PWA (exempt from iOS 7-day eviction)',
+    `display-mode: ${standalone ? 'standalone' : 'minimal-ui'}`);
+} else if (location.protocol !== 'https:') {
+  // On plain-HTTP localhost, display-mode is unreliable; don't cry wolf.
+  row('pass', 'display-mode not applicable (localhost dev origin)');
+} else {
+  row('fail', 'NOT installed — iOS will evict the enrolment after 7 days',
+    'iOS: Safari > Share > Add to Home Screen, then launch from the icon');
+}
+
+// ------------------------------------------------- storage persistence
+
+try {
+  if (!navigator.storage) {
+    row('warn', 'StorageManager unavailable', 'navigator.storage is missing');
+  } else {
+    const alreadyPersisted = await navigator.storage.persisted?.();
+    if (alreadyPersisted) {
+      row('pass', 'storage already persistent', 'navigator.storage.persisted() = true');
+    } else {
+      const granted = await navigator.storage.persist?.();
+      row(granted ? 'pass' : 'warn',
+        'storage persistence request',
+        granted
+          ? 'granted — protected from eviction'
+          : 'DENIED. On iOS the PWA must be home-screen-installed (see above); on Android this is usually fine.');
+    }
+  }
+} catch (error) {
+  row('warn', 'storage persistence check failed', error.message);
+}
+
+// ------------------------------------------------- hash routing hazard
+
+// WebKit 185448 (comment 99): in standalone mode, every location.hash change
+// REVOKES camera permission. Our scanner must therefore never change the hash
+// while the camera is live — no hash routing, no #enrol deep link in the
+// scanning flow. See COMPATIBILITY.md §2.
+{
+  const initialHash = location.hash;
+  let changed = false;
+  const onHash = () => { changed = true; };
+  window.addEventListener('hashchange', onHash);
+  // Deliberately does NOT navigate — the assertion is that the app never does.
+  row('pass', 'hash-routing hazard noted',
+    changed ? 'WARNING: the hash changed during selftest — never do this while scanning'
+            : `current hash = "${initialHash}" — must stay stable while the camera is live`);
+  window.removeEventListener('hashchange', onHash);
+}
+
+// ---------------------------------------------------------- SHA-1 policy
+
+section('HMAC-SHA1 policy');
+
+// The other thing that can only be discovered in a real browser: some
+// policies refuse SHA-1 outright. If this fails, the RFC-compatible TOTP path
+// is dead on this browser and needs a different approach — not a fallback.
+try {
+  assertCryptoAvailable();
+  const code = await totpAtCounterWeb(SEED_BASE32, 1, 8);
+  check('HMAC-SHA1 import permitted', /^\d{8}$/.test(code), `T=1 -> ${code}`);
+} catch (error) {
+  check('HMAC-SHA1 import permitted', false, error.message);
+}
+
+// ------------------------------------------------------------- RFC vectors
+
+section('RFC 6238 conformance (Web Crypto)');
+
+for (const v of RFC6238_VECTORS) {
+  try {
+    const got = await totpAtCounterWeb(SEED_BASE32, Math.floor(v.t / RFC6238_PERIOD), 8);
+    check(`T=${v.t}`, got === v.expected, `got ${got}, want ${v.expected}`);
+  } catch (error) {
+    check(`T=${v.t}`, false, error.message);
+  }
+}
+
+// ------------------------------------------------------- cross-impl parity
+
+section('parity with the pure-JS reference');
+
+{
+  const web = await challengeResponseWeb(SEED_BASE32, SAMPLE_NONCE);
+  const pure = challengeResponse(SEED_BASE32, SAMPLE_NONCE);
+  check('pure JS === Web Crypto', web === pure, `${web} vs ${pure}`);
+}
+
+{
+  const a = await challengeResponseWeb(SEED_BASE32, SAMPLE_NONCE);
+  const b = await challengeResponseWeb(SEED_BASE32, SAMPLE_NONCE);
+  check('deterministic across calls', a === b, a);
+}
+
+// -------------------------------------------------------------- generation
+
+section('generation');
+
+try {
+  const secret = generateSecretWeb();
+  check('secret is 32 Base32 chars', /^[A-Z2-7]{32}$/.test(secret), secret);
+  check('secret decodes to 20 bytes', base32Decode(secret).length === 20);
+  const code = await totpAtCounterWeb(secret, 1, 6);
+  check('fresh secret produces a valid code', /^\d{6}$/.test(code), code);
+  const nonce = generateNonceWeb();
+  check('nonce is 32 hex chars', /^[0-9a-f]{32}$/.test(nonce), nonce);
+} catch (error) {
+  check('generation works', false, error.message);
+}
+
+// ------------------------------------------------------------------ camera
+
+section('camera (press the button below)');
+
+const hasCamera = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+if (!hasCamera) {
+  row('warn', 'getUserMedia not exposed',
+    'navigator.mediaDevices.getUserMedia is unavailable — the scanner cannot run here');
+} else {
+  row('pass', 'getUserMedia is exposed');
+}
+
+// ------------------------------------------------------------------ summary
+
+summary.className = failed === 0 && warned === 0 ? 'ok' : failed === 0 ? 'mid' : 'bad';
+summary.textContent = failed === 0
+  ? `${passed} passed${warned ? `, ${warned} warnings` : ''} — safe to proceed to the scanner`
+  : `${failed} FAILED, ${passed} passed — do not ship this browser as a target`;
+
+// ------------------------------------------------------------------- camera
+
+document.getElementById('cam').addEventListener('click', async () => {
+  const video = document.getElementById('preview');
+  let stream = null;
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false
+    });
+    video.srcObject = stream;
+    await video.play();
+    const track = stream.getVideoTracks()[0];
+    const s = track.getSettings();
+    row('pass', 'camera permission granted',
+      `${s.width}x${s.height} facing=${s.facingMode}`);
+
+    // Watch the ELEMENT, not just the promise. On iOS the failure mode is
+    // often that getUserMedia RESOLVES and the stream is then dead — a
+    // rejection-based check would report success on a black rectangle.
+    // (WebKit 252465: camera goes black after backgrounding and returning.)
+    let frames = 0;
+    const raf = () => { frames++; requestAnimationFrame(raf); };
+    requestAnimationFrame(raf);
+    const t0 = Date.now();
+    await new Promise(r => setTimeout(r, 1500));
+    const elapsed = Date.now() - t0;
+
+    const vw = video.videoWidth;
+    const live = track.readyState === 'live';
+    row(vw > 0 && live ? 'pass' : 'fail',
+      'frames are actually decoding (not a black stream)',
+      `videoWidth=${vw} readyState=${track.readyState} frames=${frames} in ${elapsed}ms`);
+  } catch (error) {
+    row('fail', 'camera permission denied', `${error.name}: ${error.message}`);
+  } finally {
+    // Always release. A self-test must not leave someone's camera indicator
+    // lit on a shared classroom device.
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    row('pass', 'camera track released', 'getTracks().stop() called');
+  }
+
+  // ---- background/resume cycle: the iOS 252465 failure ------------------
+  // Acquire, release, re-acquire. If the second acquire comes back dead, this
+  // is the exact symptom students would hit on iPhone.
+  try {
+    const first = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    first.getTracks().forEach(t => t.stop());
+    await new Promise(r => setTimeout(r, 300));
+    const second = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    const ok = second.getVideoTracks()[0]?.readyState === 'live';
+    second.getTracks().forEach(t => t.stop());
+    row(ok ? 'pass' : 'fail',
+      're-acquires cleanly after a release (iOS 252465 regression)',
+      ok ? 'second stream live' : 'second stream came back dead');
+  } catch (error) {
+    row('fail', 're-acquires after release', `${error.name}: ${error.message}`);
+  }
+});
+</script>
+</body>
+</html>

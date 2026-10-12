@@ -1,0 +1,28 @@
+{
+  "name": "aura-qr",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AuRA QR second factor — PWA (phone) + kiosk challenge/response. Plan in PWA-PLAN.md.",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "check": "node check.js",
+    "check:verbose": "node check.js --verbose",
+    "serve": "node check.js --serve",
+    "test:hmac": "node hmac-core.test.js",
+    "test:payloads": "node payloads.test.js",
+    "test:parity": "node parity.test.js"
+  },
+  "//": [
+    "No dependencies, and that is deliberate. Everything here is either",
+    "standard (RFC 6238/2202 maths, Web Crypto) or vendored later (jsQR,",
+    "step 3). A browser app that must work offline behind GitHub Pages is",
+    "better off with no node_modules at all.",
+    "",
+    "type=module is load-bearing, not decoration: the check and test files use",
+    "ES module syntax. Without it they run only via Node's module-detection",
+    "fallback (default from Node 22.7), which is newer than engines claims."
+  ]
+}
