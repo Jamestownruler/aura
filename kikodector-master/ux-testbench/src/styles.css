@@ -5,10 +5,16 @@
    Locks (do not freelance new values):
    - Color: one accent (--primary). Tint (--primary-tint) means
      selected/active ONLY, never a resting tile.
-   - Radius: pills 999px, controls 14-16px, cards 20-24px.
-   - Shadow: settled (rows at rest), card (cards at rest),
-     raised ONLY for the single primary CTA per screen + sheets.
-   - Type: display 34/800/1.05/tight; headline 28-30/800/1.08;
+   - Radius: pills 999px, controls 14-16px, cards 20-24px. The polish
+     layer (--polish screens) deliberately squares these to 4-6px.
+   - Elevation: surface + hairline is resting. --shadow-card is for one
+     floating surface per screen (roster sheet, sheets). Rows and cards
+     at rest never cast a shadow.
+   - Space: one 8px baseline (--sp-*). Every gap, pad, and margin in the
+     polish layer comes from the scale; no ad-hoc pixel values.
+   - Measure: --measure caps running text; --content-max and --grid-max
+     cap the centered content column.
+   - Type: display 34/800/1.05/tight; headline 28-30/700/1.08;
      title 20-22/700/1.15; body 15-17/1.5/neutral; footnote 13;
      caps label 11/700/wide, uppercase only inside eyebrow budget.
    ============================================================ */
@@ -45,6 +51,18 @@
   --shadow-card: -2px 10px 24px rgba(22, 22, 31, 0.07);
   --shadow-raised: -3px 16px 30px rgba(22, 22, 31, 0.13);
   --shadow-settled: -1px 3px 8px rgba(22, 22, 31, 0.05);
+
+  /* Spacing: one 8px baseline. */
+  --sp-1: 8px;
+  --sp-2: 16px;
+  --sp-3: 24px;
+  --sp-4: 32px;
+  --sp-6: 48px;
+
+  /* Reading measure and content caps. */
+  --measure: 34ch;
+  --content-max: 720px;
+  --grid-max: 960px;
 }
 
 :root[data-theme='dark'] {
@@ -135,9 +153,6 @@ input::placeholder { color: var(--text-secondary); }
 /* pop-in is reserved for the result circle (completion feedback). */
 .pop-in { animation: popIn 0.42s cubic-bezier(0.28, 1.6, 0.5, 1) both; }
 
-/* Screen switch: instant state plus a short cross-fade at most. */
-.screen-enter { animation: fadeIn 0.15s ease-out both; }
-
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
   .demo-sheet, .overlay-card, .alert-card { transform: none !important; }
@@ -174,12 +189,13 @@ input::placeholder { color: var(--text-secondary); }
 
 /* ------------------------------------------------------------- atoms */
 
+/* Structure is squared: avatars and chips read as marks, not as bubbles. */
 .avatar {
-  width: 44px; height: 44px; border-radius: 22px;
+  width: 44px; height: 44px; border-radius: 4px;
   display: flex; align-items: center; justify-content: center;
   flex-shrink: 0;
 }
-.avatar.small { width: 36px; height: 36px; border-radius: 18px; }
+.avatar.small { width: 36px; height: 36px; border-radius: 4px; }
 .avatar-text { font-size: 11px; font-weight: 800; }
 
 .back-button {
@@ -283,30 +299,34 @@ input::placeholder { color: var(--text-secondary); }
 .section-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
 .section-title { color: var(--text); font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
 .section-hint { color: var(--text-secondary); font-size: 13px; margin-top: 4px; }
-.section-counter { color: var(--text-secondary); font-size: 13px; margin-top: 4px; }
 
 .roster-glass { height: 272px; border-radius: 18px; overflow: hidden; }
 .roster-scroll { height: 100%; overflow-y: auto; }
-.roster-content { padding: 8px 8px 10px; }
+/* Roster rows: hairlines, not cards. Shared by Home, Settings, QR enroll
+   and Enrollment session, so the treatment lives here once. Completion
+   ('settled') reads by muted type, not by elevation. */
+.roster-content { padding: 0; }
 
 .student-row {
-  border-radius: 14px;
-  padding: 4px 12px;
-  margin: 2px 0;
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
   display: block;
   width: 100%;
+  border-bottom: 1px solid var(--hairline);
   content-visibility: auto;
   contain-intrinsic-size: auto 64px;
 }
 .row-inner {
   min-height: 56px;
+  padding: 0 var(--sp-2);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--sp-1);
   width: 100%;
 }
-.student-row.raised { background: var(--surface); box-shadow: var(--shadow-card); }
-.student-row.settled { background: var(--bg); box-shadow: var(--shadow-settled); }
+.student-row:last-child { border-bottom: none; }
+.student-row.raised, .student-row.settled { background: transparent; box-shadow: none; }
 .student-row.selected { background: var(--primary-tint); }
 .student-copy { flex: 1; min-width: 0; }
 .student-name { color: var(--text); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -314,9 +334,10 @@ input::placeholder { color: var(--text-secondary); }
 .student-id { color: var(--text-secondary); font-size: 13px; margin-top: 4px; }
 .logged-pill {
   display: flex; align-items: center; gap: 4px;
-  background: var(--success-tint);
-  padding: 5px 10px; border-radius: 999px;
-  color: var(--success); font-size: 11px; font-weight: 700;
+  background: transparent;
+  border: 1px solid var(--hairline);
+  padding: 5px 10px; border-radius: 4px;
+  color: var(--text-secondary); font-size: 11px; font-weight: 700;
 }
 
 .action-press { margin-top: 16px; border-radius: 18px; display: block; width: 100%; }
@@ -393,7 +414,6 @@ input::placeholder { color: var(--text-secondary); }
 .select-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 24px; }
 /* Wide windows: cap the column and center it — content must not hug one side. */
 .select-inner { max-width: 860px; margin: 0 auto; width: 100%; }
-.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 1.2px; color: var(--primary); }
 .headline { font-size: 30px; font-weight: 800; letter-spacing: -1px; color: var(--text); margin-top: 10px; }
 .subhead { font-size: 15px; color: var(--text-secondary); margin-top: 12px; max-width: 280px; }
 /* Cards flow side by side; Enroll new Class sits on the side as a third
@@ -483,34 +503,51 @@ input::placeholder { color: var(--text-secondary); }
 }
 .enroll-new-title { font-size: 18px; font-weight: 700; letter-spacing: -0.4px; }
 .enroll-new-subtitle { font-size: 13px; color: var(--text-secondary); margin-top: 3px; }
-.setup-scroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 8px; }
-.setup-intro { margin-top: 8px; }
-.setup-count { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-top: 6px; }
-.setup-count { font-variant-numeric: tabular-nums; }
+.setup-scroll {
+  flex: 1; min-height: 0; overflow-y: auto; padding: 0 var(--sp-3) var(--sp-2);
+  width: 100%; max-width: var(--content-max); margin: 0 auto;
+}
+.setup-intro { margin-top: var(--sp-2); }
+.setup-count { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-top: 6px; font-variant-numeric: tabular-nums; }
 
-/* Import-first class creation */
+/* Import-first class creation: the file picker is the screen's one gesture,
+   so it keeps a dashed edge — but it is a row, not a poster. */
+/* The screen hands its padding to .setup-scroll, so both grids agree. */
+.setup--polish { padding: 0; }
+.setup--polish .capture-header { padding: 0 var(--sp-3); }
 .import-hero-card {
-  margin-top: 28px;
-  width: 100%; text-align: center;
-  border-radius: 24px; padding: 36px 20px;
+  margin-top: var(--sp-3);
+  width: 100%; text-align: left;
+  display: flex; align-items: center; gap: var(--sp-2);
+  border-radius: 6px; padding: var(--sp-2);
   background: var(--surface);
-  border: 2px dashed var(--hairline);
+  border: 1.5px dashed var(--hairline);
   color: var(--text);
 }
 .import-hero-card:active .tactile-inner { transform: scale(0.98); }
-.import-hero-icon {
-  width: 64px; height: 64px; border-radius: 20px; margin: 0 auto;
-  background: var(--surface); border: 1px solid var(--hairline); color: var(--text-secondary);
-  display: flex; align-items: center; justify-content: center;
+/* Tactile wraps children in .tactile-inner; lay the row out there. */
+.import-hero-card .tactile-inner {
+  display: flex; align-items: center; gap: var(--sp-2);
 }
-.import-hero-title { font-size: 18px; font-weight: 700; letter-spacing: -0.4px; margin-top: 16px; }
-.import-hero-subtitle { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-top: 5px; }
+.import-hero-copy { flex: 1; min-width: 0; }
+.import-hero-icon {
+  width: 48px; height: 48px; border-radius: 4px;
+  background: var(--surface); border: 1px solid var(--hairline); color: var(--text-secondary);
+  display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+}
+.import-hero-title { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; }
+.import-hero-subtitle { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-top: 2px; }
 .import-error {
-  margin-top: 16px; padding: 14px 16px; border-radius: 14px;
-  background: var(--danger-tint); color: var(--danger);
+  margin-top: var(--sp-2); padding: var(--sp-2); border-radius: 6px;
+  background: none; border: 1px solid var(--danger);
+  color: var(--danger);
   font-size: 14px; font-weight: 500; line-height: 19px;
 }
-.review-card { border-radius: 20px; padding: 16px; }
+.review-card {
+  border-radius: 6px; padding: var(--sp-2);
+  background: var(--surface); border: 1px solid var(--hairline);
+  box-shadow: none;
+}
 
 /* ------------------------------------------------------------- PinGate */
 
@@ -547,7 +584,7 @@ input::placeholder { color: var(--text-secondary); }
 .error-text { color: var(--danger); font-size: 13px; font-weight: 600; }
 .link-press { margin-top: 20px; padding: 6px 12px; color: var(--primary); font-size: 15px; font-weight: 600; }
 .text-input {
-  width: 100%; min-height: 48px; border-radius: 14px;
+  width: 100%; min-height: 48px; border-radius: 6px;
   border: 1px solid var(--hairline); background: var(--surface);
   padding: 10px 14px; font-size: 15px; color: var(--text);
   outline: none;
@@ -556,7 +593,7 @@ input::placeholder { color: var(--text-secondary); }
 .answer-hint { font-size: 11px; font-weight: 600; color: var(--text-secondary); text-align: center; }
 .gate-hint { color: var(--danger); font-size: 13px; font-weight: 500; text-align: center; }
 .primary-button {
-  width: 100%; min-height: 50px; border-radius: 14px;
+  width: 100%; min-height: 50px; border-radius: 6px;
   background: var(--primary); color: #fff;
   display: flex; align-items: center; justify-content: center;
   font-size: 15px; font-weight: 700;
@@ -569,37 +606,70 @@ input::placeholder { color: var(--text-secondary); }
 
 /* ------------------------------------------------------------- Settings */
 
-.menu-scroll { padding-bottom: 24px; max-width: 560px; width: 100%; margin: 0 auto; }
-.menu-intro { margin: 18px 0; }
-.menu-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 1.1px; color: var(--primary); text-transform: uppercase; }
-.menu-headline { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--text); margin-top: 6px; }
-.menu-press { margin-bottom: 12px; border-radius: 18px; display: block; width: 100%; }
-.menu-row {
-  min-height: 76px; padding: 16px;
-  display: flex; align-items: center; gap: 14px; border-radius: 18px;
-  background: var(--surface);
-  border: 1px solid var(--glass-border);
+/* The PIN gate brings its own .screen (and its own padding). Settings drops
+   its padding and hands the space over, instead of cancelling it with
+   negative margins. */
+.settings--polish { padding: 0; }
+.settings-fill { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.settings--polish .capture-header { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+
+.menu-scroll {
+  padding: 0 var(--sp-3) var(--sp-3);
+  max-width: var(--content-max); width: 100%; margin: 0 auto;
 }
-.menu-icon { width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.menu-intro { margin: var(--sp-2) 0; }
+.menu-headline { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: var(--text); margin-top: 2px; }
+/* Menu entries are one hairline list, not a stack of cards. Cards stay only
+   where a row carries its own controls (export format, appearance, device). */
+.menu-list {
+  background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: 6px; overflow: hidden;
+}
+.menu-list > .menu-press:not(.format-card) { margin-bottom: 0; }
+.menu-list > .menu-press:not(.format-card) .menu-row {
+  border: none; background: none; border-radius: 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.menu-list > .menu-press:not(.format-card):has(+ .format-card) .menu-row { border-bottom: none; }
+.menu-list > .format-card {
+  border: none; border-radius: 0; background: none;
+  border-top: 1px solid var(--hairline);
+}
+.menu-press { margin-bottom: var(--sp-2); border-radius: 6px; display: block; width: 100%; }
+.menu-row {
+  min-height: 76px; padding: var(--sp-2);
+  display: flex; align-items: center; gap: var(--sp-1); border-radius: 6px;
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+}
+.menu-icon { width: 44px; height: 44px; border-radius: 4px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+/* Header row of a control card: no box of its own. */
+.menu-row--plain { border: none; background: none; min-height: 0; padding: 0; }
 .menu-copy { flex: 1; min-width: 0; }
 .menu-title { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--text); }
 .menu-subtitle { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-top: 4px; }
-.format-card { padding: 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--hairline); gap: 10px; display: flex; flex-direction: column; }
-.format-row { display: flex; gap: 10px; }
+.format-card { padding: var(--sp-2); border-radius: 6px; background: var(--surface); border: 1px solid var(--hairline); gap: var(--sp-1); display: flex; flex-direction: column; }
+.format-row { display: flex; gap: var(--sp-1); }
 .format-option {
-  flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px;
-  padding: 12px 0; border-radius: 12px;
-  border: 1px solid rgba(0, 0, 0, 0.08); background: var(--surface);
-  color: var(--primary); font-size: 13px; font-weight: 700;
+  flex: 1; display: flex; align-items: center; justify-content: center; gap: var(--sp-1);
+  padding: 12px 0; border-radius: 6px;
+  border: 1px solid var(--hairline); background: var(--surface);
+  color: var(--text-secondary); font-size: 13px; font-weight: 700;
 }
-:root[data-theme='dark'] .format-option { border-color: rgba(255, 255, 255, 0.08); }
-.format-option.on { background: var(--primary); border-color: var(--primary); color: #fff; }
-.privacy-card { border-radius: 18px; padding: 16px; margin-top: 8px; }
-.privacy-title { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--text); margin-bottom: 8px; }
+:root[data-theme='dark'] .format-option { border-color: var(--hairline); }
+.format-option.on { background: var(--primary-tint); border-color: var(--primary); color: var(--primary); }
+.privacy-card { border-radius: 6px; padding: var(--sp-2); margin-top: var(--sp-1); }
+.privacy-title { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--text); margin-bottom: var(--sp-1); }
 .privacy-text { font-size: 15px; color: var(--text-secondary); line-height: 20px; }
 .delete-wrap { flex: 1; }
-.delete-scroll { padding-bottom: 16px; max-width: 560px; width: 100%; margin: 0 auto; }
-.settings-roster-glass { max-height: 380px; border-radius: 18px; overflow: hidden; margin-bottom: 4px; }
+.delete-scroll {
+  padding: 0 var(--sp-3) var(--sp-2);
+  max-width: var(--content-max); width: 100%; margin: 0 auto;
+}
+.settings-roster-glass {
+  max-height: 380px; border-radius: 6px; overflow: hidden; margin-bottom: 4px;
+  background: var(--surface); border: 1px solid var(--hairline);
+}
 .check-box {
   width: 22px; height: 22px; border-radius: 11px;
   border: 2px solid var(--hairline);
@@ -608,17 +678,23 @@ input::placeholder { color: var(--text-secondary); }
 }
 .check-box.on { border-color: var(--primary); background: var(--primary); color: #fff; }
 .secondary-button {
-  height: 52px; border-radius: 18px; margin-top: 10px; width: 100%;
+  height: 52px; border-radius: 6px; margin-top: var(--sp-1); width: 100%;
   display: flex; align-items: center; justify-content: center;
   border: 1px solid var(--hairline); background: var(--surface);
   color: var(--text); font-size: 15px; font-weight: 600;
 }
-.date-card { border-radius: 18px; padding: 16px; }
-.date-label { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-bottom: 8px; }
-.date-hint { color: var(--danger); font-size: 12px; margin-top: 8px; }
+.date-card { border-radius: 6px; padding: var(--sp-2); }
+.date-label { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-bottom: var(--sp-1); }
+.date-hint { color: var(--danger); font-size: 12px; margin-top: var(--sp-1); }
 .date-answer-hint { color: var(--text-secondary); font-size: 12px; margin-top: 2px; }
+.date-answer-hint--spaced { margin-top: var(--sp-1); }
+.date-label--spaced { margin-top: var(--sp-2); }
+.preview-meta-block { margin-top: var(--sp-1); }
+.date-answer-hint--saved { color: var(--success); }
+.date-input { min-height: 52px; padding: 0 var(--sp-2); }
+.date-save { min-height: 56px; margin-top: var(--sp-2); }
 .big-button {
-  height: 56px; border-radius: 18px; margin-top: 16px; width: 100%;
+  height: 56px; border-radius: 6px; margin-top: var(--sp-2); width: 100%;
   display: flex; align-items: center; justify-content: center;
   background: var(--primary); color: #fff; font-size: 17px; font-weight: 700;
 }
@@ -627,13 +703,28 @@ input::placeholder { color: var(--text-secondary); }
 /* ------------------------------------------------------------- Choice/Capture screens */
 
 .plain-scroll { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
-.centered-intro { display: flex; flex-direction: column; align-items: center; margin-top: 32px; }
-.choice-title { color: var(--text); font-size: 28px; font-weight: 700; letter-spacing: -1px; margin-top: 16px; text-align: center; padding: 0 16px; }
-.choice-subtitle { color: var(--text-secondary); font-size: 15px; margin-top: 8px; }
-.choice-stack { display: flex; flex-direction: column; gap: 12px; margin-top: 32px; }
+.centered-intro { display: flex; flex-direction: column; align-items: center; margin-top: var(--sp-4); }
+.choice-title { color: var(--text); font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin-top: var(--sp-2); text-align: center; padding: 0 var(--sp-2); }
+.choice-subtitle { color: var(--text-secondary); font-size: 15px; margin-top: var(--sp-1); }
+/* Three peer options: one hairline list, not three cards. Nothing here is
+   "the" choice, so no option is filled. */
+.choice-stack {
+  display: flex; flex-direction: column;
+  margin: var(--sp-4) auto 0; width: 100%;
+  max-width: var(--content-max);
+  background: var(--surface); border: 1px solid var(--hairline);
+  border-radius: 6px; overflow: hidden;
+}
 .choice-stack .tactile.busy { opacity: 0.6; }
-.choice-card { min-height: 96px; border-radius: 20px; padding: 16px; display: flex; align-items: center; gap: 16px; }
-.choice-icon { width: 56px; height: 56px; border-radius: 16px; display: flex; align-items: center; justify-content: center; background: var(--surface); border: 1px solid var(--hairline); color: var(--text-secondary); flex-shrink: 0; }
+.choice-card {
+  min-height: 96px; padding: var(--sp-2);
+  display: flex; align-items: center; gap: var(--sp-2);
+  border-radius: 0; background: none; border: none;
+  border-bottom: 1px solid var(--hairline);
+  width: 100%; text-align: left;
+}
+.choice-card:last-child { border-bottom: none; }
+.choice-icon { width: 56px; height: 56px; border-radius: 4px; display: flex; align-items: center; justify-content: center; background: var(--surface); border: 1px solid var(--hairline); color: var(--text-secondary); flex-shrink: 0; }
 .choice-avail { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--success); }
 .choice-avail.missing { color: var(--late); }
 .choice-copy { flex: 1; min-width: 0; }
@@ -641,16 +732,16 @@ input::placeholder { color: var(--text-secondary); }
 .choice-detail { color: var(--text-secondary); font-size: 13px; margin-top: 4px; }
 
 .camera-flip {
-  min-width: 44px; height: 36px; padding: 0 10px; border-radius: 18px;
+  min-width: 44px; height: 36px; padding: 0 10px; border-radius: 6px;
   background: var(--hairline);
   display: flex; align-items: center; justify-content: center;
   color: var(--text-secondary); font-size: 12px; font-weight: 700;
 }
-.capture-intro { display: flex; flex-direction: column; align-items: center; margin-top: 24px; }
-.capture-title { color: var(--text); font-size: 28px; font-weight: 700; letter-spacing: -1px; margin-top: 16px; }
-.capture-text { color: var(--text-secondary); font-size: 15px; text-align: center; line-height: 21px; margin-top: 8px; max-width: 300px; }
+.capture-intro { display: flex; flex-direction: column; align-items: center; margin-top: var(--sp-3); }
+.capture-title { color: var(--text); font-size: 28px; font-weight: 700; letter-spacing: -0.02em; margin-top: var(--sp-2); }
+.capture-text { color: var(--text-secondary); font-size: 15px; text-align: center; line-height: 21px; margin-top: var(--sp-1); max-width: var(--measure); }
 .camera-container {
-  flex: 1; min-height: 336px; border-radius: 20px; margin-top: 24px;
+  flex: 1; min-height: 336px; border-radius: 6px; margin-top: var(--sp-3);
   overflow: hidden; position: relative; background: var(--stage);
 }
 .camera-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
@@ -659,34 +750,34 @@ input::placeholder { color: var(--text-secondary); }
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
   color: rgba(255, 255, 255, 0.7); font-size: 14px; font-weight: 600;
 }
+/* Status overlay on the camera: solid stage surface + hairline, never glass. */
 .recognition-status-box {
-  background: var(--glass); border: 1px solid var(--glass-border);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  padding: 16px; border-radius: 12px; margin-top: 12px;
+  background: rgba(11, 11, 18, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  padding: var(--sp-2); border-radius: 6px; margin-top: var(--sp-1);
   display: flex; flex-direction: column; align-items: center;
 }
-.recognition-status-text { font-size: 14px; color: var(--text); text-align: center; }
-.lock-meter-track { height: 4px; border-radius: 2px; background: var(--hairline); margin-top: 10px; align-self: stretch; overflow: hidden; }
+.recognition-status-text { font-size: 14px; color: #fff; text-align: center; }
+.lock-meter-track { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.2); margin-top: var(--sp-1); align-self: stretch; overflow: hidden; }
 .lock-meter-fill { height: 100%; border-radius: 2px; background: var(--primary); transition: width 0.25s linear; }
-.auto-hint { font-size: 13px; color: var(--text-secondary); text-align: center; margin-top: 12px; }
+.auto-hint { font-size: 13px; color: var(--text-secondary); text-align: center; margin-top: var(--sp-1); }
 .capture-cta {
-  height: 56px; border-radius: 16px; margin-top: 16px;
+  height: 56px; border-radius: 6px; margin-top: var(--sp-2);
   display: flex; align-items: center; justify-content: center;
   color: #fff; font-size: 17px; font-weight: 700;
 }
 .capture-cta:disabled { opacity: 0.5; }
 .permission-container { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; }
-.permission-text { font-size: 16px; color: var(--text-secondary); margin-bottom: 16px; }
+.permission-text { font-size: 16px; color: var(--text-secondary); margin-bottom: var(--sp-2); max-width: var(--measure); text-align: center; }
 .permission-button {
   background: var(--primary); color: #fff;
-  padding: 12px 24px; border-radius: 8px; font-size: 16px; font-weight: 600;
+  padding: 12px var(--sp-3); border-radius: 6px; font-size: 16px; font-weight: 600;
 }
 .frozen-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .flash { position: absolute; inset: 0; background: #fff; animation: flashOut 0.32s ease-out both; pointer-events: none; }
-.ridge-view-box { position: absolute; right: 16px; bottom: 110px; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.ridge-view-box { position: absolute; right: var(--sp-2); bottom: 110px; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
 .ridge-view-image {
-  width: 96px; height: 96px; border-radius: 8px;
+  width: 96px; height: 96px; border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.35);
   background: repeating-linear-gradient(35deg, #03110a 0 2px, #0d5c2a 2px 3px, #16a34a 3px 4px);
 }
@@ -704,7 +795,11 @@ input::placeholder { color: var(--text-secondary); }
 /* ------------------------------------------------------------- Success / Error */
 
 .result-top { height: 48px; display: flex; justify-content: space-between; align-items: center; }
-.result-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; margin-top: -32px; }
+/* Both result screens share one padding and one optical lift, so Success
+   and Error line up without per-screen inline overrides. The block sits a
+   little above true centre to balance the full-width button below it. */
+.results--polish .result-body { margin-top: calc(-1 * var(--sp-4)); }
+.result-body { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .result-circle {
   width: 112px; height: 112px; border-radius: 56px;
   display: flex; align-items: center; justify-content: center; position: relative;
@@ -717,29 +812,28 @@ input::placeholder { color: var(--text-secondary); }
   background: var(--surface);
   display: flex; align-items: center; justify-content: center;
 }
-.result-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 1.1px; margin-top: 24px; }
+.result-eyebrow { font-size: 12px; font-weight: 700; letter-spacing: 1.1px; margin-top: var(--sp-3); }
 .result-eyebrow.success { color: var(--success); }
 .result-eyebrow.danger { color: var(--danger); }
-.result-title { color: var(--text); font-size: 34px; font-weight: 700; letter-spacing: -1.4px; margin-top: 8px; }
-.result-subtitle { color: var(--text-secondary); font-size: 17px; margin-top: 8px; text-align: center; line-height: 24px; }
-.result-card {
-  width: 100%; max-width: 340px; border-radius: 16px; padding: 16px;
-  display: flex; align-items: center; gap: 12px; margin-top: 24px;
+.result-title { color: var(--text); font-size: 34px; font-weight: 700; letter-spacing: -1.4px; margin-top: var(--sp-1); }
+.result-subtitle {
+  color: var(--text-secondary); font-size: 17px; margin-top: var(--sp-1);
+  text-align: center; line-height: 24px; max-width: var(--measure);
 }
-.result-card.tips { border-radius: 20px; margin-top: 28px; align-items: flex-start; }
-/* Receipt and tips are plain surface plus hairline, not stacked glass. */
+/* Receipt and tips are plain surface plus hairline, not stacked glass. They
+   stay narrow: the result circle above them is the gesture, not the card. */
 .result-receipt, .result-tips {
-  width: 100%; max-width: 340px; border-radius: 16px; padding: 16px;
-  display: flex; align-items: center; gap: 12px; margin-top: 24px;
+  width: 100%; max-width: 420px; border-radius: 6px; padding: var(--sp-2);
+  display: flex; align-items: center; gap: var(--sp-1); margin-top: var(--sp-3);
   background: var(--surface); border: 1px solid var(--hairline);
 }
-.result-tips { border-radius: 20px; margin-top: 28px; align-items: flex-start; }
-.tip-icon { width: 40px; height: 40px; border-radius: 12px; background: var(--danger-tint); display: flex; align-items: center; justify-content: center; color: var(--danger); flex-shrink: 0; }
+.result-tips { margin-top: var(--sp-3); align-items: flex-start; }
+.tip-icon { width: 40px; height: 40px; border-radius: 4px; background: var(--danger-tint); display: flex; align-items: center; justify-content: center; color: var(--danger); flex-shrink: 0; }
 .tip-title { color: var(--text); font-size: 15px; font-weight: 600; }
 .tip-text { color: var(--text-secondary); font-size: 13px; margin-top: 2px; line-height: 18px; }
 .done-button {
   width: 100%;
-  height: 56px; border-radius: 16px;
+  height: 56px; border-radius: 6px;
   display: flex; align-items: center; justify-content: center;
   color: #fff; font-size: 17px; font-weight: 700;
 }
@@ -747,11 +841,11 @@ input::placeholder { color: var(--text-secondary); }
 .done-button.danger { background: var(--danger); }
 .secondary-home {
   width: 100%;
-  height: 48px; border-radius: 16px; margin-top: 10px;
+  height: 48px; border-radius: 6px; margin-top: var(--sp-1);
   display: flex; align-items: center; justify-content: center;
   color: var(--text-secondary); font-size: 15px; font-weight: 700;
 }
-.auto-return-text { color: var(--text-secondary); font-size: 12px; text-align: center; margin-top: 10px; }
+.auto-return-text { color: var(--text-secondary); font-size: 12px; text-align: center; margin-top: var(--sp-1); }
 .bar-track { height: 4px; border-radius: 2px; margin-top: 10px; overflow: hidden; align-self: stretch; }
 .bar-track.success { background: rgba(22, 163, 74, 0.15); }
 .bar-track.danger { background: rgba(220, 38, 38, 0.12); margin: 6px 24px 0; }
@@ -761,28 +855,41 @@ input::placeholder { color: var(--text-secondary); }
 
 /* ------------------------------------------------------------- Export */
 
-.export-scroll { flex: 1; overflow-y: auto; padding-bottom: 24px; }
-.export-inner { max-width: 560px; margin: 0 auto; width: 100%; }
-.export-card { padding: 16px; border-radius: 16px; margin-bottom: 16px; }
-.export-label { color: var(--text-secondary); font-size: 13px; margin-bottom: 4px; }
+.export-scroll { flex: 1; overflow-y: auto; padding-bottom: var(--sp-3); }
+.export-inner { max-width: var(--content-max); margin: 0 auto; width: 100%; }
+/* Cards here are resting surface, not floating glass: hairline, no blur. */
+.export--polish { max-width: var(--content-max); margin: 0 auto; width: 100%; }
+.export-copy { flex: 1; text-align: left; }
+.export-note { color: var(--text-secondary); font-size: 13px; margin-bottom: var(--sp-1); }
+.export-actions { display: flex; gap: var(--sp-1); margin-top: var(--sp-2); }
+.export-card--flush { margin-bottom: 0; }
+.export-card {
+  padding: var(--sp-2); border-radius: 6px; margin-bottom: var(--sp-2);
+  background: var(--surface); border: 1px solid var(--hairline);
+}
+.export-label { color: var(--text-secondary); font-size: 13px; margin-bottom: 2px; }
 .export-date { color: var(--text); font-size: 17px; font-weight: 700; }
-.export-summary-title { color: var(--text); font-size: 17px; font-weight: 700; margin-bottom: 12px; }
-.export-row { display: flex; justify-content: space-between; padding: 6px 0; }
+.export-summary-title { color: var(--text); font-size: 17px; font-weight: 700; margin-bottom: var(--sp-1); }
+.export-row {
+  display: flex; justify-content: space-between; gap: var(--sp-2);
+  padding: var(--sp-1) 0; border-bottom: 1px solid var(--hairline);
+}
+.export-row:last-child { border-bottom: none; }
 .export-row-label { color: var(--text-secondary); font-size: 15px; }
-.export-row-value { color: var(--text); font-size: 15px; font-weight: 600; }
-.empty-hint { color: var(--text-secondary); font-size: 13px; text-align: center; margin-bottom: 16px; }
-.export-press { margin-bottom: 12px; border-radius: 16px; display: block; width: 100%; }
+.export-row-value { color: var(--text); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.empty-hint { color: var(--text-secondary); font-size: 13px; text-align: center; margin-bottom: var(--sp-2); }
+.export-press { margin-bottom: var(--sp-1); border-radius: 6px; display: block; width: 100%; }
 .export-press:disabled { opacity: 0.45; }
-.export-button { min-height: 64px; padding: 16px; display: flex; align-items: center; gap: 16px; border-radius: 16px; background: var(--primary); }
+.export-button { min-height: 64px; padding: var(--sp-2); display: flex; align-items: center; gap: var(--sp-2); border-radius: 6px; background: var(--primary); }
 .export-button.secondary { background: var(--surface); border: 1px solid var(--hairline); }
 .export-button.secondary .export-title { color: var(--text); }
 .export-button.secondary .export-subtitle { color: var(--text-secondary); }
 .export-button.secondary .export-icon { background: var(--surface); border: 1px solid var(--hairline); color: var(--text-secondary); }
-.export-icon { width: 40px; height: 40px; border-radius: 12px; background: rgba(255, 255, 255, 0.18); display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0; }
+.export-icon { width: 40px; height: 40px; border-radius: 4px; background: rgba(255, 255, 255, 0.18); display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0; }
 .export-title { color: #fff; font-size: 17px; font-weight: 700; }
-.export-subtitle { color: rgba(255, 255, 255, 0.78); font-size: 13px; margin-top: 4px; }
-.instructions-title { color: var(--text); font-size: 17px; font-weight: 700; margin-bottom: 16px; }
-.instructions-section { color: var(--text); font-size: 15px; font-weight: 600; margin: 16px 0 8px; }
+.export-subtitle { color: rgba(255, 255, 255, 0.78); font-size: 13px; margin-top: 2px; }
+.instructions-title { color: var(--text); font-size: 17px; font-weight: 700; margin-bottom: var(--sp-2); }
+.instructions-section { color: var(--text); font-size: 15px; font-weight: 600; margin: var(--sp-2) 0 var(--sp-1); }
 .step-row { display: flex; align-items: flex-start; margin-bottom: 4px; }
 .step-number { color: var(--primary); font-size: 13px; font-weight: 700; margin-right: 8px; margin-top: 2px; }
 .step-text { color: var(--text-secondary); font-size: 15px; flex: 1; line-height: 20px; }
@@ -802,43 +909,61 @@ input::placeholder { color: var(--text-secondary); }
 }
 .session-title { font-size: 15px; font-weight: 700; color: var(--text); }
 .lock-button {
-  width: 40px; height: 40px; border-radius: 20px;
+  width: 40px; height: 40px; border-radius: 4px;
   background: var(--primary-tint); color: var(--primary);
   display: flex; align-items: center; justify-content: center;
 }
-.session-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 0 24px; width: 100%; max-width: 640px; margin: 0 auto; }
-.progress-card { background: var(--surface); border-radius: 24px; padding: 20px; box-shadow: var(--shadow-card); }
-.progress-count { font-size: 30px; font-weight: 800; letter-spacing: -1px; color: var(--text); }
+.session-scroll {
+  flex: 1; min-height: 0; overflow-y: auto;
+  padding: 0 0 var(--sp-3); width: 100%;
+  max-width: var(--content-max); margin: 0 auto;
+}
+/* Progress reads by type and a bar, not by a raised card. */
+.progress-card {
+  background: none; border: none; border-radius: 0; padding: 0;
+  box-shadow: none;
+}
+.progress-count { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
 .progress-detail { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-top: 6px; }
-.progress-track { display: flex; height: 8px; border-radius: 4px; background: var(--hairline); overflow: hidden; margin-top: 14px; }
+.progress-track { display: flex; height: 8px; border-radius: 4px; background: var(--hairline); overflow: hidden; margin-top: var(--sp-1); }
 .progress-fill { background: var(--primary); border-radius: 4px; }
 .import-card {
-  display: flex; align-items: center; gap: 12px;
-  background: var(--surface); border-radius: 18px; border: 1px solid var(--hairline);
-  padding: 14px; margin-top: 14px; width: 100%; text-align: left;
+  display: flex; align-items: center; gap: var(--sp-1);
+  background: var(--surface); border-radius: 6px; border: 1px solid var(--hairline);
+  padding: var(--sp-2); margin-top: var(--sp-2); width: 100%; text-align: left;
 }
 .import-card:disabled { opacity: 0.6; }
-.import-icon { width: 40px; height: 40px; border-radius: 13px; background: var(--surface); border: 1px solid var(--hairline); color: var(--text-secondary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+/* Tactile wraps children in .tactile-inner; lay the row out there. */
+.import-card .tactile-inner,
+.next-card .tactile-inner { display: flex; align-items: center; gap: var(--sp-1); }
+.import-copy { flex: 1; min-width: 0; }
+.import-icon { width: 40px; height: 40px; border-radius: 4px; background: var(--surface); border: 1px solid var(--hairline); color: var(--text-secondary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .import-title { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--text); }
 .import-subtitle { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-top: 2px; }
+/* "Next up" is the one live thing on this screen: tint, but no shadow. */
 .next-card {
-  display: flex; align-items: center; gap: 12px;
-  background: var(--primary-tint); border-radius: 18px; padding: 16px;
-  margin-top: 14px; width: 100%; text-align: left;
-  box-shadow: var(--shadow-card);
+  display: flex; align-items: center; gap: var(--sp-1);
+  background: var(--primary-tint); border-radius: 6px; padding: var(--sp-2);
+  margin-top: var(--sp-2); width: 100%; text-align: left;
+  box-shadow: none;
 }
 .next-copy { flex: 1; min-width: 0; }
 .next-label { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--primary); }
 .next-name { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--text); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .next-state { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-top: 2px; }
-.next-arrow { width: 40px; height: 40px; border-radius: 20px; background: var(--surface); display: flex; align-items: center; justify-content: center; color: var(--primary); flex-shrink: 0; }
+.next-arrow { width: 40px; height: 40px; border-radius: 4px; background: var(--surface); display: flex; align-items: center; justify-content: center; color: var(--primary); flex-shrink: 0; }
 .search-wrap {
-  display: flex; align-items: center; gap: 8px;
-  background: var(--surface); border-radius: 14px; border: 1px solid var(--hairline);
-  padding: 0 12px; margin-top: 14px;
+  display: flex; align-items: center; gap: var(--sp-1);
+  background: var(--surface); border-radius: 6px; border: 1px solid var(--hairline);
+  padding: 0 var(--sp-1); margin-top: var(--sp-2);
 }
 .search-input { flex: 1; min-height: 44px; border: none; outline: none; background: none; font-size: 15px; }
-.list-glass { border-radius: 24px; overflow: hidden; margin-top: 14px; }
+.list-glass {
+  border-radius: 6px; overflow: hidden; margin-top: var(--sp-2);
+  background: var(--surface); border: 1px solid var(--hairline);
+}
+/* An empty list is a sentence, not a box. */
+.list-glass--empty { background: none; border-color: transparent; }
 .list-scroll { max-height: 420px; overflow-y: auto; }
 .state-chips { display: flex; gap: 6px; }
 .chip { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; }
@@ -858,20 +983,21 @@ input::placeholder { color: var(--text-secondary); }
   display: flex; align-items: center; justify-content: center;
   padding: 16px; z-index: 20;
 }
+/* The one floating surface allowed per screen: the capture overlay. */
 .overlay-card {
   width: 100%; max-width: 420px;
-  background: var(--surface); border-radius: 24px; padding: 20px;
+  background: var(--surface); border-radius: 6px; padding: var(--sp-2);
   box-shadow: var(--shadow-raised);
   max-height: 92vh; overflow-y: auto;
 }
 .overlay-card.wide { max-width: 480px; }
 .overlay-title { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.overlay-kicker { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--primary); margin: 4px 0 12px; }
-.camera-box { height: 300px; border-radius: 18px; overflow: hidden; background: var(--stage); position: relative; }
+.overlay-kicker { font-size: 11px; font-weight: 600; letter-spacing: 1px; color: var(--primary); margin: 4px 0 var(--sp-1); }
+.camera-box { height: 300px; border-radius: 6px; overflow: hidden; background: var(--stage); position: relative; }
 .camera-box .camera-video { position: absolute; }
 .palm-guide {
-  position: absolute; left: 24px; right: 24px; top: 40px; bottom: 40px;
-  border: 2px dashed rgba(255, 255, 255, 0.7); border-radius: 18px;
+  position: absolute; left: var(--sp-3); right: var(--sp-3); top: var(--sp-5); bottom: var(--sp-5);
+  border: 2px dashed rgba(255, 255, 255, 0.7); border-radius: 6px;
   display: flex; align-items: flex-end; justify-content: center;
   padding-bottom: 10px; pointer-events: none;
 }
@@ -879,29 +1005,29 @@ input::placeholder { color: var(--text-secondary); }
   color: #fff; font-size: 12px; font-weight: 700;
   background: rgba(11, 11, 18, 0.6); padding: 3px 8px; border-radius: 6px;
 }
-.capture-body { font-size: 15px; color: var(--text-secondary); margin-top: 10px; line-height: 19px; }
+.capture-body { font-size: 15px; color: var(--text-secondary); margin-top: var(--sp-1); line-height: 19px; }
 .capture-stage-btn {
   width: 100%;
-  min-height: 52px; border-radius: 14px; background: var(--primary);
+  min-height: 52px; border-radius: 6px; background: var(--primary);
   display: flex; align-items: center; justify-content: center;
-  margin-top: 14px; color: #fff; font-size: 15px; font-weight: 700;
+  margin-top: var(--sp-2); color: #fff; font-size: 15px; font-weight: 700;
 }
 .capture-stage-btn:disabled { opacity: 0.45; }
 .capture-secondary {
   width: 100%;
-  min-height: 44px; border-radius: 14px; margin-top: 6px;
+  min-height: 44px; border-radius: 6px; margin-top: 6px;
   display: flex; align-items: center; justify-content: center;
   color: var(--primary); font-size: 15px; font-weight: 600;
 }
 .capture-secondary:disabled { opacity: 0.5; }
 .preview-meta { font-size: 13px; font-weight: 500; color: var(--text-secondary); margin-top: 2px; }
-.preview-count { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--text); margin-top: 10px; }
+.preview-count { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--text); margin-top: var(--sp-1); font-variant-numeric: tabular-nums; }
 .preview-warn { font-size: 13px; font-weight: 500; color: var(--late); margin-top: 6px; line-height: 17px; }
-.preview-note { font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-top: 8px; line-height: 15px; }
-.preview-list { margin-top: 12px; border-radius: 14px; border: 1px solid var(--hairline); max-height: 240px; overflow-y: auto; }
+.preview-note { font-size: 11px; font-weight: 600; color: var(--text-secondary); margin-top: var(--sp-1); line-height: 15px; }
+.preview-list { margin-top: var(--sp-2); border-radius: 6px; border: 1px solid var(--hairline); max-height: 240px; overflow-y: auto; }
 .preview-row {
-  display: flex; align-items: center; gap: 8px;
-  padding: 8px 12px; border-bottom: 1px solid var(--hairline);
+  display: flex; align-items: center; gap: var(--sp-1);
+  padding: var(--sp-1) var(--sp-1); border-bottom: 1px solid var(--hairline);
 }
 .preview-name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .preview-chip { padding: 3px 8px; border-radius: 999px; background: var(--surface); border: 1px solid var(--hairline); font-size: 11px; font-weight: 700; color: var(--text-secondary); white-space: nowrap; }
@@ -1101,7 +1227,7 @@ input::placeholder { color: var(--text-secondary); }
   background: var(--surface); border: 3px solid var(--primary);
 }
 .slider-axis { display: flex; justify-content: space-between; margin-top: 8px; }
-.slider-axis-label { color: var(--text-secondary); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; }
+.slider-axis-label { color: var(--text-secondary); font-size: 11px; font-weight: 600; letter-spacing: 0.4px; }
 .slider-axis-hint { color: var(--text-secondary); font-size: 11px; }
 .ridge-block { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--hairline); }
 .ridge-kicker { color: var(--success); font-size: 11px; font-weight: 700; letter-spacing: 1.5px; margin-bottom: 8px; }
@@ -1163,12 +1289,258 @@ input::placeholder { color: var(--text-secondary); }
 .alert-button.destructive { background: var(--danger); color: #fff; }
 .alert-button.primary { background: var(--primary); color: #fff; }
 
-/* splash */
-.splash {
-  height: 100%; display: flex; flex-direction: column;
-  align-items: center; justify-content: center;
-  background: #f2f2f7;
-}
-.splash-title { font-family: 'JetBrains Mono', monospace; font-weight: 800; font-size: 48px; color: #007aff; letter-spacing: 4px; margin-top: 20px; }
-.splash-subtitle { font-family: 'JetBrains Mono', monospace; font-size: 14px; color: #6c6c70; margin-top: 10px; text-align: center; padding: 0 40px; }
+/* ------------------------------------------------------------- QR / phone factor
+   The student's phone is the second way in (AuRA-QR/PWA-PLAN.md 6d-6f). Two
+   rules drive every value here:
+   - The code panel is PURE white with PURE black modules, never tinted or
+     themed. Tint means "selected" everywhere else and a tinted code simply
+     fails to scan.
+   - The camera frame is the only stage-coloured surface, so the phone's code is
+     the brightest thing on screen while it is being read. */
 
+.qr-step {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-secondary);
+}
+
+.qr-show { display: flex; flex-direction: column; align-items: center; gap: var(--sp-2); margin-top: var(--sp-2); }
+.qr-card {
+  background: #ffffff;
+  border-radius: 6px;
+  padding: var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 220px;
+  min-height: 220px;
+}
+.qr-svg { display: block; }
+.qr-failed { color: var(--danger); font-size: 14px; text-align: center; padding: var(--sp-3); }
+.qr-card-foot {
+  margin-top: var(--sp-1);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #6b6b7a;
+}
+.qr-instruction { color: var(--text-secondary); font-size: 14px; line-height: 20px; text-align: center; max-width: var(--measure); }
+.qr-show .big-button { margin-top: 4px; }
+.qr-show .link-press { display: inline-flex; align-items: center; gap: 6px; }
+
+.qr-enrol-title { color: var(--text); font-size: 22px; font-weight: 700; letter-spacing: -0.02em; text-align: center; }
+/* A warning is a note, not an alarm panel: hairline and text colour only. */
+.qr-warn {
+  display: flex; align-items: flex-start; gap: var(--sp-1);
+  max-width: var(--measure); padding: var(--sp-2); border-radius: 6px;
+  background: none; border: 1px solid var(--late);
+  color: var(--late);
+  font-size: 13px; line-height: 18px;
+}
+
+.qr-panel { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2); text-align: center; }
+.qr-panel-icon {
+  width: 56px; height: 56px; border-radius: 4px;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--surface); border: 1px solid var(--hairline); color: var(--text-secondary);
+}
+.qr-panel-title { color: var(--text); font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.qr-panel-text { color: var(--text-secondary); font-size: 15px; line-height: 21px; max-width: var(--measure); }
+.qr-panel .big-button,
+.qr-panel .secondary-button { max-width: 340px; }
+
+.qr-scan { display: flex; flex-direction: column; flex: 1; min-height: 0; margin-top: var(--sp-2); }
+.qr-camera { position: relative; height: 320px; border-radius: 6px; overflow: hidden; background: var(--stage); flex-shrink: 0; }
+.qr-guide { position: absolute; inset: 12% 14%; border-radius: 6px; }
+.qr-guide-corner { position: absolute; width: 34px; height: 34px; border: 3px solid rgba(255, 255, 255, 0.9); border-radius: 4px; }
+.qr-guide-corner.tl { top: 0; left: 0; border-right: none; border-bottom: none; }
+.qr-guide-corner.tr { top: 0; right: 0; border-left: none; border-bottom: none; }
+.qr-guide-corner.bl { bottom: 0; left: 0; border-right: none; border-top: none; }
+.qr-guide-corner.br { bottom: 0; right: 0; border-left: none; border-top: none; }
+
+.qr-scan-actions { margin-top: auto; }
+.qr-scan-actions .auto-hint { margin-top: 10px; }
+
+.bench-note { color: var(--text-secondary); font-size: 12px; line-height: 17px; margin-bottom: 10px; }
+.bench-block .bench-outcome-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; }
+
+.enrol-action { flex-shrink: 0; }
+.enrol-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 6px 10px; border-radius: 4px;
+  border: 1px solid var(--hairline); background: var(--surface);
+  color: var(--text-secondary); font-size: 11px; font-weight: 700;
+}
+.enrol-chip.on { border-color: var(--success); color: var(--success); }
+
+.privacy-note-row { display: flex; align-items: flex-start; gap: 12px; margin-top: 14px; }
+.privacy-note-row .menu-copy { flex: 1; min-width: 0; }
+
+/* Phone check-in: intro, roster and footnote share one content measure. */
+.qr-enroll--polish { padding-left: var(--sp-3); padding-right: var(--sp-3); }
+.qr-enroll--polish > .menu-intro,
+.qr-enroll--polish > .settings-roster-glass,
+.qr-enroll--polish > .privacy-note-row { max-width: var(--content-max); width: 100%; margin-left: auto; margin-right: auto; }
+.qr-enroll--polish .settings-roster-glass { margin-bottom: 0; }
+.qr-enroll-error { margin-bottom: var(--sp-1); }
+.menu-subtitle-line { color: var(--text-secondary); font-size: 14px; line-height: 20px; margin-top: 6px; }
+
+/* ==============================================================\
+   Polish layer — structure only, original Aurora palette
+   Squared geometry (radii 4-6px in place of the pill/card rounds),
+   geometric marks instead of stock icons, and a decluttered
+   hierarchy. This layer adds no new palette and no background
+   fields: every color comes from the existing Aurora tokens.
+   \============================================================= */
+
+/* ------------------------------------------------ WelcomeScreen layout */
+
+.welcome--polish .welcome-scroll {
+  padding: 0 20px 40px;
+  justify-content: flex-start;
+  align-items: stretch;
+}
+.welcome--polish .welcome-inner {
+  max-width: 468px;
+  margin: 0;
+  padding-top: 84px;
+}
+
+.welcome--polish .welcome-hero { gap: 6px; margin-bottom: 30px; }
+.welcome--polish .welcome-logo { width: 64px; height: 64px; border-radius: 4px; }
+.welcome--polish .welcome-title { font-size: 40px; letter-spacing: -0.03em; line-height: 1; }
+.welcome--polish .welcome-subtitle { margin-top: 12px; max-width: 34ch; }
+.welcome--polish .welcome-steps { margin-top: 16px; padding-left: 14px; border-left: 3px solid var(--primary); }
+
+.welcome--polish .welcome-features { margin-bottom: 22px; }
+.welcome--polish .feature-row { gap: 14px; padding: 14px 0; }
+.welcome--polish .feature-mark {
+  width: 18px;
+  height: 18px;
+  margin-top: 3px;
+  flex-shrink: 0;
+  background: var(--primary);
+}
+.welcome--polish .feature-mark[data-shape='circle'] { border-radius: 50%; }
+.welcome--polish .feature-mark[data-shape='triangle'] {
+  width: 0;
+  height: 0;
+  background: transparent;
+  border-left: 10px solid transparent;
+  border-right: 10px solid transparent;
+  border-bottom: 18px solid var(--primary);
+}
+
+.welcome--polish .welcome-note { margin-bottom: 22px; }
+
+.welcome--polish .welcome-primary-btn { min-height: 54px; border-radius: 6px; }
+.welcome--polish .link-quiet { border-radius: 4px; }
+
+/* ==============================================================\
+   HomeScreen — roster (structure polish)
+   Hero is the one bold, graphic element. The roster is a quiet
+   hairline list, and the selected row is the only tint on screen.
+   \============================================================= */
+
+.home--polish .home-scroll { padding: 0 var(--sp-2) 132px; }
+
+.home--polish .hero { border-bottom-left-radius: 6px; border-bottom-right-radius: 6px; }
+.home--polish .class-chip, .home--polish .hero-round { border-radius: 6px; }
+.home--polish .clock-progress { border-radius: 6px; border-width: 4px; }
+
+.home--polish .section { margin-top: var(--sp-3); }
+.home--polish .section-title { font-size: 18px; letter-spacing: -0.02em; }
+/* The hint already states "N learners, M checked in"; the counter is gone
+   from the markup, so the header is a single flush-left stack. */
+.home--polish .section-header { display: block; margin-bottom: var(--sp-1); }
+.home--polish .section-hint { margin-top: 2px; }
+
+/* Rows are hairlines in base CSS (Home, Settings, QR enroll, Enrollment
+   session). Home only adds the flat roster surface and the quiet Logged
+   chip on top. */
+.home--polish .roster-glass {
+  border-radius: 6px;
+  background: var(--surface);
+  border-color: var(--hairline);
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.home--polish .avatar { border-radius: 4px; }
+
+.home--polish .action-press, .home--polish .action-button { border-radius: 6px; }
+.home--polish .action-icon { border-radius: 4px; }
+.home--polish .export-button.secondary .export-icon { border-radius: 4px; }
+
+.home--polish .mode-picker { border-radius: 6px; }
+.home--polish .mode-button { border-radius: 4px; }
+
+.home--polish .demo-fab { border-radius: 6px; }
+.home--polish .demo-wrench { border-radius: 4px; }
+.home--polish .demo-dot { border-radius: 2px; }
+
+/* Tablet: both panes share one cap, one gutter, one baseline. */
+.home--polish .home-tablet {
+  max-width: var(--grid-max);
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-3) 0;
+}
+
+/* ==============================================================\
+   ClassSelectScreen — pick a class (structure polish)
+   Brand, headline, and cards share one left grid. Batch marks are
+   geometric primitives (square = AM, circle = PM) and are the one
+   graphic on the screen; the door is a quiet way out, not a card.
+   \============================================================= */
+
+.class-select--polish .select-scroll { padding: var(--sp-3) var(--sp-2); }
+.class-select--polish .select-inner { max-width: var(--content-max); }
+.class-select--polish .select-brand { margin-bottom: var(--sp-4); }
+.class-select--polish .headline { font-size: 32px; font-weight: 700; letter-spacing: -0.03em; margin-top: var(--sp-1); }
+.class-select--polish .subhead { font-size: 15px; margin-top: var(--sp-1); max-width: var(--measure); }
+/* The brand defaults to a white-on-hero scheme; on this surface it needs ink. */
+.class-select--polish .brand-icon {
+  border-radius: 4px;
+  background: var(--aurora-100);
+  border-color: var(--aurora-100);
+  color: var(--primary);
+}
+.class-select--polish .brand-text { color: var(--text); }
+
+/* Cards on a grid with equal gutters from the scale. */
+.class-select--polish .card-stack { margin-top: var(--sp-4); gap: var(--sp-2); }
+.class-select--polish .card-cell { flex: 1 1 260px; }
+.class-select--polish .class-card { border-radius: 6px; padding: var(--sp-2); }
+.class-select--polish .class-card .tactile-inner { gap: var(--sp-2); }
+.class-select--polish .class-card.resting { box-shadow: none; }
+
+/* The batch mark is this screen's one graphic: one accent, aligned to the
+   name's optical baseline, never a tile. */
+.class-select--polish .class-mark { width: 20px; height: 20px; flex-shrink: 0; background: var(--primary); }
+.class-select--polish .class-mark[data-period='pm'] { border-radius: 50%; }
+.class-select--polish .card-name { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.class-select--polish .card-meta { font-variant-numeric: tabular-nums; }
+.class-select--polish .card-badge-text { letter-spacing: 0.12em; }
+
+.class-select--polish .suggested-chip { border-radius: 4px; }
+.class-select--polish .card-check { border-radius: 6px; }
+
+/* The door is a way out, not a third choice: hairline dashed, no card
+   weight, no shadow, same grid cell as a class card. */
+.class-select--polish .card-cell-door { flex: 1 1 260px; max-width: none; }
+.class-select--polish .enroll-new-card {
+  min-height: 0;
+  border-radius: 6px;
+  background: transparent;
+  border: 1.5px dashed var(--hairline);
+  box-shadow: none;
+}
+.class-select--polish .enroll-new-icon { border-radius: 4px; background: transparent; border-color: transparent; }
+.class-select--polish .enroll-new-title { font-size: 17px; font-weight: 600; }
+
+.class-select--polish .select-footer { padding: var(--sp-1) var(--sp-2); }
+.class-select--polish .continue-press { border-radius: 6px; }
+.class-select--polish .continue-button { border-radius: 6px; }

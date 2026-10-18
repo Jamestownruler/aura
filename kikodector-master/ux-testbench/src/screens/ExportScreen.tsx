@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { Bluetooth, Download, HardDrive, Upload } from 'lucide-react';
-import { Glass } from '../components/atoms';
 import { useAlert } from '../components/Alert';
 import { excelService } from '../services/excelService';
 import * as syncService from '../services/syncService';
@@ -95,7 +94,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
   const absentCount = Math.max(totalStudents - uniqueRecords.length, 0);
 
   return (
-    <div className="screen" style={{ maxWidth: 592, margin: '0 auto', width: '100%' }}>
+    <div className="screen export--polish">
       <div className="capture-header">
         <button type="button" className="back-button" onClick={onBack} aria-label="Go back">←</button>
         <span className="capture-header-title">Export Attendance</span>
@@ -103,21 +102,21 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
       </div>
 
       <div className="export-scroll">
-        <Glass className="export-card">
+        <div className="export-card">
           <div className="export-label">Today</div>
           <div className="export-date">{selectedDate}</div>
           <div className="export-label">
             Export format: {format === 'monthly' ? `Monthly SF2 (${monthKey})` : 'Daily log'}. Change in Settings.
           </div>
-        </Glass>
+        </div>
 
-        <Glass className="export-card">
+        <div className="export-card">
           <div className="export-summary-title">Attendance Summary</div>
           <div className="export-row"><span className="export-row-label">Present (On Time)</span><span className="export-row-value">{presentCount}</span></div>
           <div className="export-row"><span className="export-row-label">Late</span><span className="export-row-value">{lateCount}</span></div>
           <div className="export-row"><span className="export-row-label">Absent</span><span className="export-row-value">{absentCount}</span></div>
           <div className="export-row"><span className="export-row-label">Total</span><span className="export-row-value">{totalStudents}</span></div>
-        </Glass>
+        </div>
 
         {uniqueRecords.length === 0 && (
           <div className="empty-hint">No check-ins yet today. Records appear here after students check in.</div>
@@ -134,29 +133,28 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
             <div className="export-icon">
               {exporting === 'bluetooth' ? <div className="spinner" /> : <Bluetooth size={23} />}
             </div>
-            <div style={{ flex: 1, textAlign: 'left' }}>
+            <div className="export-copy">
               <div className="export-title">Share file</div>
               <div className="export-subtitle">Send via share menu (Bluetooth, Nearby Share, apps)</div>
             </div>
           </div>
         </button>
 
-        <Glass className="export-card">
+        <div className="export-card">
           <div className="export-summary-title">Backup</div>
-          <div className="export-row-label" style={{ marginBottom: 8 }}>
+          <div className="export-note">
             {pending
               ? `${pending.attendance + pending.students} record${pending.attendance + pending.students === 1 ? '' : 's'} waiting to leave this device`
               : 'Checking…'}
           </div>
-          <div className="export-row-label">
+          <div className="export-note">
             Push saves a backup file you keep; Pull restores one onto this tablet.
             Biometrics never leave the device.
           </div>
-          <div style={{ display: 'flex', gap: 10, marginTop: 12 }}>
+          <div className="export-actions">
             <button
               type="button"
-              className="format-option"
-              style={syncing === 'push' ? { background: 'var(--primary)', borderColor: 'var(--primary)', color: '#fff' } : undefined}
+              className={`format-option ${syncing === 'push' ? 'on' : ''}`}
               disabled={syncing !== null}
               onClick={() => { setSyncing('push'); try {
                 const bundle = syncService.buildBundle();
@@ -216,7 +214,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
               }}
             />
           </div>
-        </Glass>
+        </div>
 
         <button
           type="button"
@@ -225,18 +223,18 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
           onClick={() => handleExport('otg')}
           aria-label="Save attendance file to a folder"
         >
-          <div className="export-button">
+          <div className="export-button secondary">
             <div className="export-icon">
               {exporting === 'otg' ? <div className="spinner" /> : <HardDrive size={23} />}
             </div>
-            <div style={{ flex: 1, textAlign: 'left' }}>
+            <div className="export-copy">
               <div className="export-title">Save to folder</div>
               <div className="export-subtitle">Pick a folder. Find it over USB later.</div>
             </div>
           </div>
         </button>
 
-        <Glass className="export-card" style={{ marginBottom: 0 }}>
+        <div className="export-card export-card--flush">
           <div className="instructions-title">How to Export</div>
           <div className="instructions-section">Share file</div>
           <div className="step-row"><span className="step-number">1.</span><span className="step-text">Tap Share file to generate the Excel file</span></div>
@@ -248,7 +246,7 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
           <div className="step-row"><span className="step-number">3.</span><span className="step-text">Allow file transfer on the device, then open the folder you picked</span></div>
           <div className="step-row"><span className="step-number">4.</span><span className="step-text">Copy the {format === 'monthly' ? `SF2_Monthly_${monthKey}` : `SF2_Attendance_${selectedDate}`} file to the computer</span></div>
           <div className="note-text">Note: the exported file is in SF2 format with all {totalStudents} students, their attendance status, time, and check-in method.</div>
-        </Glass>
+        </div>
       </div>
     </div>
   );

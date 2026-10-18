@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlarmClock, CalendarDays, Check, FileSpreadsheet, KeyRound, Moon, Smartphone, Sun, Tablet, Trash2, UserMinus,
+  AlarmClock, CalendarDays, Check, FileSpreadsheet, KeyRound, Moon, ScanLine, Smartphone, Sun, Tablet, Trash2, UserMinus,
 } from 'lucide-react';
 import { BackButton, Glass, Tactile } from '../components/atoms';
 import { PinGateScreen, hasPin } from '../components/PinGate';
@@ -17,7 +17,11 @@ import { useAppLayout, useThemeMode } from '../theme/ThemeContext';
 /** Port of src/screens/SettingsScreen.tsx — gate → menu → change/delete/date. */
 type Stage = 'gate' | 'menu' | 'change-pin' | 'delete' | 'date';
 
-export function SettingsScreen({ onBack }: { onBack: () => void }) {
+export function SettingsScreen({ onBack, onEnrolPhones }: {
+  onBack: () => void;
+  /** Opens the one-time phone setup (QR factor) — teacher-only, behind the PIN. */
+  onEnrolPhones: () => void;
+}) {
   const [settings, setSettings] = useState<AppSettings>({});
   const [stage, setStage] = useState<Stage>('gate');
   const alert = useAlert();
@@ -67,9 +71,9 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const pinExists = hasPin(settings);
 
   return (
-    <div className="screen">
+    <div className="screen settings--polish">
       {stage === 'gate' && (
-        <div className="app" style={{ margin: '-16px -16px -24px' }}>
+        <div className="settings-fill">
           <PinGateScreen
             context="settings"
             title="Settings"
@@ -80,7 +84,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
       )}
 
       {stage === 'change-pin' && (
-        <div className="app" style={{ margin: '-16px -16px -24px' }}>
+        <div className="settings-fill">
           <PinGateScreen
             context="settings"
             title="Change PIN"
@@ -107,6 +111,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           onDeleteStudent={() => setStage('delete')}
           onDeleteAll={confirmDeleteAll}
           onSetDate={() => setStage('date')}
+          onEnrolPhones={onEnrolPhones}
           onSetExportFormat={(format) => persistSettings({ ...settings, sf2ExportFormat: format })}
         />
       )}
@@ -120,12 +125,13 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   );
 }
 
-function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetDate, onSetExportFormat }: {
+function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetDate, onEnrolPhones, onSetExportFormat }: {
   settings: AppSettings;
   onChangePin: () => void;
   onDeleteStudent: () => void;
   onDeleteAll: () => void;
   onSetDate: () => void;
+  onEnrolPhones: () => void;
   onSetExportFormat: (format: 'daily' | 'monthly') => void;
 }) {
   const { mode: themeMode, setMode: setThemeMode } = useThemeMode();
@@ -137,13 +143,23 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
         <div className="menu-headline">Manage what AuRA stores on this device.</div>
       </div>
 
-      <div>
+      <div className="menu-list">
         <Tactile className="menu-press" onClick={onChangePin} ariaLabel="Change PIN">
           <div className="menu-row">
             <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}><KeyRound size={21} color="var(--primary)" /></div>
             <div className="menu-copy">
               <div className="menu-title">Change PIN</div>
               <div className="menu-subtitle">Enter the current PIN, then choose a new 4-digit PIN</div>
+            </div>
+          </div>
+        </Tactile>
+
+        <Tactile className="menu-press" onClick={onEnrolPhones} ariaLabel="Phone check-in setup">
+          <div className="menu-row">
+            <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}><ScanLine size={21} color="var(--primary)" /></div>
+            <div className="menu-copy">
+              <div className="menu-title">Phone check-in</div>
+              <div className="menu-subtitle">Set up a student's phone as a second way to check in</div>
             </div>
           </div>
         </Tactile>
@@ -176,14 +192,14 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
               <div className="menu-subtitle">
                 {settings.autoClearDate
                   ? `Set: ${settings.autoClearDate}`
-                  : 'No date set — device data is kept until cleared'}
+                  : 'No date set. Device data is kept until cleared'}
               </div>
             </div>
           </div>
         </Tactile>
 
         <div className="menu-press format-card">
-          <div className="menu-row" style={{ border: 'none', background: 'none', minHeight: 0, padding: 0 }}>
+          <div className="menu-row menu-row--plain">
             <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}><FileSpreadsheet size={21} color="var(--primary)" /></div>
             <div className="menu-copy">
               <div className="menu-title">SF2 export format</div>
@@ -213,7 +229,7 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
         </div>
 
         <div className="menu-press format-card">
-          <div className="menu-row" style={{ border: 'none', background: 'none', minHeight: 0, padding: 0 }}>
+          <div className="menu-row menu-row--plain">
             <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}>
               {themeMode === 'dark' ? <Moon size={21} color="var(--primary)" /> : <Sun size={21} color="var(--primary)" />}
             </div>
@@ -235,7 +251,7 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
         </div>
 
         <div className="menu-press format-card">
-          <div className="menu-row" style={{ border: 'none', background: 'none', minHeight: 0, padding: 0 }}>
+          <div className="menu-row menu-row--plain">
             <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}><Tablet size={21} color="var(--primary)" /></div>
             <div className="menu-copy">
               <div className="menu-title">Device</div>
@@ -413,24 +429,23 @@ function DateStage({ settings, setSettings, onBack }: {
       <Glass className="date-card">
         <div className="date-label">Date (YYYY-MM-DD)</div>
         <input
-          className="text-input"
+          className="text-input date-input"
           value={value}
           onChange={(e) => { setValue(e.target.value); setSaved(false); }}
           placeholder="e.g. 2027-03-31"
           autoCapitalize="none"
           inputMode="numeric"
-          style={{ minHeight: 52, padding: '0 16px' }}
         />
         {value.length > 0 && !valid && (
           <div className="date-hint">Enter a real calendar date in YYYY-MM-DD form.</div>
         )}
         {value.length > 0 && valid && (
-          <div className="date-answer-hint" style={{ marginTop: 8 }}>
+          <div className="date-answer-hint date-answer-hint--spaced">
             On this date, all enrollments and attendance are wiped the next time the app opens.
           </div>
         )}
-        {saved && valid && <div className="date-answer-hint" style={{ color: 'var(--success)', marginTop: 2 }}>Saved.</div>}
-        <button type="button" className="primary-button" style={{ minHeight: 56, borderRadius: 18, marginTop: 16 }} disabled={!valid} onClick={save} aria-label="Save auto-clear date">
+        {saved && valid && <div className="date-answer-hint date-answer-hint--saved">Saved.</div>}
+        <button type="button" className="primary-button date-save" disabled={!valid} onClick={save} aria-label="Save auto-clear date">
           Save date
         </button>
         {settings.autoClearDate && (

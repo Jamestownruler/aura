@@ -279,7 +279,7 @@ export function CaptureScreen({
       {ridgeEvent && (
         <div className="ridge-view-box">
           <div className="ridge-view-image" />
-          <div className="ridge-view-label">RIDGE VIEW</div>
+          <div className="ridge-view-label">Ridge view</div>
         </div>
       )}
 

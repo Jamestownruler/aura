@@ -9,6 +9,7 @@
  */
 
 import { buildSeeds } from './seeds';
+import type { CheckInMethod } from '../theme/tokens';
 
 export type SectionId = string; // dynamic classes: class id ('am'/'pm' seeds, 'c_*' imports)
 export type ThemeMode = 'light' | 'dark';
@@ -43,7 +44,7 @@ export interface AttendanceRow {
   timestamp: string;
   time: string;
   status: 'ON TIME' | 'LATE';
-  method: 'face' | 'palm';
+  method: CheckInMethod;
   confidence: number;
   verified: boolean;
   section: SectionId;
@@ -75,6 +76,12 @@ interface StoreShape {
   students: Record<string, StoreStudent>;
   attendance: Record<string, AttendanceRow>; // key `${lrn}|${school_date}`
   settings: AppSettings;
+  /**
+   * The QR factor: lrn -> the student's phone secret (Base32). Mirrors the
+   * `qr_secrets` table in src/services/db.ts, and like it this is NOT part of
+   * any export or sync bundle — it never leaves the device.
+   */
+  qr: Record<string, string>;
 }
 
 let cache: StoreShape | null = null;
@@ -97,13 +104,15 @@ function load(): StoreShape {
       const parsed = JSON.parse(raw) as StoreShape;
       // Older bench data predates dynamic classes — graft the seeds in.
       if (!parsed.classes) parsed.classes = seedClasses();
+      // ...and predates the QR factor, which is simply absent until enrolled.
+      if (!parsed.qr) parsed.qr = {};
       cache = parsed;
       return cache;
     } catch {
       /* corrupted — reseed below */
     }
   }
-  cache = { classes: seedClasses(), students: {}, attendance: {}, settings: {} };
+  cache = { classes: seedClasses(), students: {}, attendance: {}, settings: {}, qr: {} };
   for (const seed of buildSeeds()) {
     cache.students[seed.lrn] = {
       lrn: seed.lrn,
@@ -205,13 +214,44 @@ export function upsertStudent(
 export function deleteStudent(lrn: string): void {
   const store = load();
   delete store.students[lrn];
+  // A deleted student must not keep a working phone factor behind them.
+  delete store.qr[lrn];
   persist();
 }
 
 export function deleteAllStudents(): void {
   const store = load();
   store.students = {};
+  store.qr = {};
   persist();
+}
+
+// ---------------------------------------------------------------- qr factor
+
+/** A student's phone secret, or undefined when they have no QR factor yet. */
+export function getQrSecret(lrn: string): string | undefined {
+  return load().qr[lrn];
+}
+
+export function hasQrSecret(lrn: string): boolean {
+  return typeof load().qr[lrn] === 'string';
+}
+
+/** Enrol or re-enrol: storing a new secret REPLACES the old phone's. */
+export function setQrSecret(lrn: string, secret: string): void {
+  const store = load();
+  store.qr[lrn] = secret;
+  persist();
+}
+
+export function deleteQrSecret(lrn: string): void {
+  const store = load();
+  delete store.qr[lrn];
+  persist();
+}
+
+export function getQrSecretLrns(): string[] {
+  return Object.keys(load().qr);
 }
 
 // ---------------------------------------------------------------- attendance

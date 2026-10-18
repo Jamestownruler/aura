@@ -1,9 +1,9 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, FileSpreadsheet, UserPlus } from 'lucide-react';
+import { Check, FileSpreadsheet, Plus } from 'lucide-react';
 import { BackButton, Brand, Glass, Tactile } from '../components/atoms';
 import { PinGateScreen } from '../components/PinGate';
 import { EnrollmentSessionScreen } from './EnrollmentSessionScreen';
-import { allClasses, classIcon, getSection, periodLabel, suggestedPeriod } from '../config/sections';
+import { allClasses, getSection, periodLabel, suggestedPeriod } from '../config/sections';
 import { findClassByName, getAllStudents, getStudentsForSection, newClassId, upsertClass, upsertStudent } from '../data/db';
 import type { ClassRecord, SectionId } from '../data/db';
 import { haptic } from '../data/utils';
@@ -18,6 +18,8 @@ export type ClassCardVariant = 'resting' | 'suggested' | 'selected';
  * Check-in path: pick a class, Continue. Setup path: PIN, import a
  * DepEd E-Class Record, name/batch review, guided enrollment session.
  * No entrance stagger. Motion on this screen: press only.
+ * Structure polish (`.class-select--polish`): batch marks are geometric
+ * primitives, not stock icons. Palette stays the original Aurora system.
  */
 export function ClassSelectScreen({
   initialSelection, now, onContinue,
@@ -38,7 +40,6 @@ export function ClassSelectScreen({
   const classes = useMemo(() => allClasses(), [enrollStage]);
   const hintPeriod = useMemo(() => suggestedPeriod(now), [now]);
   const activeClass = selected ? classes.find((c) => c.id === selected) : undefined;
-  const activeCount = activeClass ? getStudentsForSection(activeClass.id).length : 0;
 
   if (enrollStage === 'gate') {
     return (
@@ -74,10 +75,10 @@ export function ClassSelectScreen({
   }
 
   return (
-    <div className="screen" style={{ padding: 0 }}>
+    <div className="screen class-select--polish" style={{ padding: 0 }}>
       <div className="select-scroll">
         <div className="select-inner">
-          <div style={{ marginBottom: 40 }}>
+          <div className="select-brand">
             <Brand />
           </div>
           <div className="headline">Which class is checking in</div>
@@ -107,7 +108,7 @@ export function ClassSelectScreen({
                 onClick={() => { haptic.select(); setEnrollStage('gate'); }}
                 ariaLabel="Enroll new class"
               >
-                <div className="enroll-new-icon"><UserPlus size={20} strokeWidth={1.75} /></div>
+                <div className="enroll-new-icon"><Plus size={20} strokeWidth={2.25} /></div>
                 <div style={{ minWidth: 0 }}>
                   <div className="enroll-new-title">Enroll new class</div>
                   <div className="enroll-new-subtitle">Import an E-Class Record (.xlsx)</div>
@@ -120,7 +121,7 @@ export function ClassSelectScreen({
 
       <div className="select-footer">
         <div className="selection-note" aria-live="polite">
-          {activeClass ? `${activeClass.name}, ${activeCount} learners. Continue to find your name.` : 'Pick a class to continue.'}
+          {activeClass ? `${activeClass.name} selected.` : 'Pick a class to continue.'}
         </div>
         <Tactile
           variant="primary"
@@ -141,7 +142,6 @@ const ClassCard = memo(function ClassCard({ record, variant, onPress }: {
   variant: ClassCardVariant;
   onPress: () => void;
 }) {
-  const Icon = classIcon(record);
   const count = getStudentsForSection(record.id).length;
   const lateRule = record.mode === 'regular' ? 'Late after 9:00 AM' : 'Late after 12:40 PM';
   const isSelected = variant === 'selected';
@@ -154,9 +154,7 @@ const ClassCard = memo(function ClassCard({ record, variant, onPress }: {
         ariaLabel={`${periodLabel(record)} ${record.name}`}
         ariaSelected={isSelected}
       >
-        <div className="icon-tile">
-          <Icon size={20} color={isSelected ? 'var(--primary)' : 'var(--text-secondary)'} strokeWidth={1.75} />
-        </div>
+        <div className="class-mark" data-period={record.period} aria-hidden />
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className={`card-badge-text ${isSelected ? 'selected' : ''}`}>{periodLabel(record)}</div>
           <div className="card-name">{record.name}</div>
@@ -274,7 +272,7 @@ function NewClassFlow({ onBack, onStart }: {
   const existingClass = name.trim() ? findClassByName(name) : undefined;
 
   return (
-    <div className="screen">
+    <div className="screen setup--polish">
       <input
         ref={fileInputRef}
         type="file"
@@ -310,8 +308,10 @@ function NewClassFlow({ onBack, onStart }: {
             ariaLabel="Import a class list file"
           >
             <div className="import-hero-icon"><FileSpreadsheet size={26} strokeWidth={1.75} /></div>
-            <div className="import-hero-title">{busy ? 'Reading file…' : 'Choose a class-list file'}</div>
-            <div className="import-hero-subtitle">DepEd E-Class Record (.xlsx)</div>
+            <div className="import-hero-copy">
+              <div className="import-hero-title">{busy ? 'Reading file…' : 'Choose a class-list file'}</div>
+              <div className="import-hero-subtitle">DepEd E-Class Record (.xlsx)</div>
+            </div>
           </Tactile>
 
           {error && <div className="import-error">{error}</div>}
@@ -337,13 +337,13 @@ function NewClassFlow({ onBack, onStart }: {
               autoFocus
             />
             {existingClass && (
-              <div className="date-answer-hint" style={{ marginTop: 8 }}>
+              <div className="date-answer-hint date-answer-hint--spaced">
                 “{existingClass.name}” already exists. Imported learners merge into it.
               </div>
             )}
 
             {meta && (
-              <div style={{ marginTop: 12 }}>
+              <div className="preview-meta-block">
                 {[meta.schoolName, meta.teacher, meta.schoolYear ? `SY ${meta.schoolYear}` : undefined]
                   .filter(Boolean)
                   .map((line) => <div key={line} className="preview-meta">{line}</div>)}
@@ -358,7 +358,7 @@ function NewClassFlow({ onBack, onStart }: {
               </div>
             )}
 
-            <div className="date-label" style={{ marginTop: 16 }}>Batch</div>
+            <div className="date-label date-label--spaced">Batch</div>
             <div className="format-row">
               <button type="button" className={`format-option ${period === 'am' ? 'on' : ''}`}
                 onClick={() => { haptic.select(); setPeriod('am'); }} aria-pressed={period === 'am'}>

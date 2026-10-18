@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --import ../tests/register-ts.mjs tests/qr-parity.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.447.0",

@@ -1,14 +1,17 @@
 import { useState } from 'react';
-import { Hand, ScanFace } from 'lucide-react';
+import { Hand, ScanFace, Smartphone } from 'lucide-react';
 import { Avatar, BackButton, Glass, Tactile } from '../components/atoms';
 import type { Biometric, Student } from '../components/atoms';
+import { qrFactor } from '../data/qrFactor';
 import { haptic } from '../data/utils';
 
 /** Port of src/screens/BiometricChoiceScreen.tsx (FaceNet init delay is simulated). */
-export function BiometricChoiceScreen({ student, onBack, onChoose }: {
+export function BiometricChoiceScreen({ student, onBack, onChoose, onChooseQr }: {
   student: Student;
   onBack: () => void;
   onChoose: (choice: Biometric) => void;
+  /** The phone factor: it has its own screen, so it is its own callback. */
+  onChooseQr: () => void;
 }) {
   const [loadingFace, setLoadingFace] = useState(false);
 
@@ -24,6 +27,9 @@ export function BiometricChoiceScreen({ student, onBack, onChoose }: {
 
   const faceAvail = student.hasFace ? 'Face template saved.' : 'No face template, manual check-in.';
   const palmAvail = student.hasPalm ? 'Palm template saved.' : 'No palm template, manual check-in.';
+  // Read once, not per render: enrolling a phone is a teacher task, not
+  // something that happens while a student is standing here.
+  const [phoneEnrolled] = useState(() => qrFactor.hasFactor(student.lrn || student.id));
 
   return (
     <div className="screen">
@@ -62,6 +68,18 @@ export function BiometricChoiceScreen({ student, onBack, onChoose }: {
               <div className="choice-label">Palm check-in</div>
               <div className="choice-detail">Hold your palm over the guide.</div>
               <div className={`choice-avail ${student.hasPalm ? '' : 'missing'}`}>{palmAvail}</div>
+            </div>
+          </Glass>
+        </Tactile>
+        <Tactile variant="card" ariaLabel="Check in with the phone app" onClick={() => { haptic.select(); onChooseQr(); }}>
+          <Glass className="choice-card">
+            <div className="choice-icon"><Smartphone size={27} strokeWidth={1.75} /></div>
+            <div className="choice-copy">
+              <div className="choice-label">Phone check-in</div>
+              <div className="choice-detail">Scan the code on this screen with your phone.</div>
+              <div className={`choice-avail ${phoneEnrolled ? '' : 'missing'}`}>
+                {phoneEnrolled ? 'Phone already set up.' : 'No phone set up yet, ask your teacher.'}
+              </div>
             </div>
           </Glass>
         </Tactile>

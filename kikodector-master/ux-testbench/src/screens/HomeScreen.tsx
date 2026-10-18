@@ -9,7 +9,11 @@ import type { CheckIn, Student } from '../components/atoms';
 import { haptic } from '../data/utils';
 import { useAppLayout } from '../theme/ThemeContext';
 
-/** Port of src/screens/HomeScreen.tsx — phone scroll + tablet two-pane. */
+/**
+ * Port of src/screens/HomeScreen.tsx — phone scroll + tablet two-pane.
+ * Structure polish (`.home--polish`): squared geometry and the duplicate
+ * learner counter dropped. Palette stays the original Aurora system.
+ */
 export function HomeScreen({
   mode, late, selected, records, roster, onMode, onSelect, onBiometric,
   onExport, onSettings, onSwitchClass, onDemo, demoDirty, className,
@@ -33,7 +37,7 @@ export function HomeScreen({
   const tablet = layout === 'tablet';
 
   return (
-    <div className="screen" style={{ padding: 0, position: 'relative' }}>
+    <div className="screen home--polish" style={{ padding: 0, position: 'relative' }}>
       <Hero mode={mode} late={late} onSettingsPress={onSettings} onSwitchClass={onSwitchClass} className={className} />
       {tablet ? (
         <div className={`home-tablet ${tablet ? 'tablet' : ''}`} key="tablet">
@@ -88,7 +92,6 @@ function Roster({ selected, checkedIn, roster, onSelect, tablet }: {
           <div className="section-title">Find your name</div>
           <div className="section-hint">{rosterStudents.length} learners, {loggedCount} checked in.</div>
         </div>
-        <div className="section-counter">{rosterStudents.length} learners</div>
       </div>
       <Glass className="roster-glass">
         <div className="roster-scroll">

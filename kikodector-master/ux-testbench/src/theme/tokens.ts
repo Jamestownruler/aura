@@ -25,6 +25,12 @@ export const BIOMETRIC_THRESHOLDS = {
 
 export type Mode = 'regular' | 'testing';
 export type Biometric = 'face' | 'palm';
+/**
+ * How a check-in was verified. QR is the student's PHONE, not a biometric — it
+ * is a second factor for the cases face and palm cannot cover, so it is stored
+ * as its own method and never folded into one of theirs.
+ */
+export type CheckInMethod = Biometric | 'qr';
 export type RidgeFusionMode = 'demo' | 'general';
 
 export const DEMO_FACE_RANGE = { min: 0.5, max: 0.95 } as const;

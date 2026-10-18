@@ -141,6 +141,29 @@ console.log('\n=== decode from luma ===\n');
 }
 
 {
+  // ROW PADDING. Camera Y planes are row-padded (bytesPerRow >= width), and
+  // decoding a padded buffer as if it were tightly packed SHEARS the image
+  // progressively down the rows -- the code is present and never decodes.
+  // A padded buffer must decode with the stride supplied and fail without it.
+  const img = renderLuma(enrolment, { scale: 4, margin: 4 });
+  const pad = 37; // odd on purpose: any row misalignment is visible
+  const stride = img.width + pad;
+  const padded = new Uint8Array(stride * img.height);
+  for (let y = 0; y < img.height; y++) {
+    padded.set(img.luma.subarray(y * img.width, (y + 1) * img.width), y * stride);
+    // padding bytes stay 0 (black) so a mis-read is not a lucky accident
+  }
+
+  const withStride = decodeLuma(padded, img.width, img.height, { bytesPerRow: stride });
+  check('a row-padded luma plane decodes when bytesPerRow is supplied',
+    withStride === enrolment, `stride ${img.width}+${pad}`);
+
+  const withoutStride = decodeLuma(padded, img.width, img.height);
+  check('the same padded plane does NOT decode when the stride is ignored',
+    withoutStride === null, withoutStride ? 'unexpectedly decoded' : 'null, as required');
+}
+
+{
   // Downscale geometry: dimensions requested are what come back.
   const src = new Uint8ClampedArray(4 * 4 * 4);
   const out = downscaleRgba(src, 4, 4, 2, 2);

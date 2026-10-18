@@ -1,6 +1,7 @@
 import { CSSProperties, ReactNode } from 'react';
 import { ChevronLeft, Fingerprint } from 'lucide-react';
 import { haptic } from '../data/utils';
+import type { CheckInMethod } from '../theme/tokens';
 
 /** Shared bench student/check-in types (web mirror of types/attendance.ts). */
 export type Biometric = 'face' | 'palm';
@@ -19,7 +20,8 @@ export interface Student {
 
 export interface CheckIn extends Student {
   time: string;
-  biometric: Biometric;
+  /** 'qr' = verified with the student's phone, not a biometric match. */
+  biometric: CheckInMethod;
   timestamp?: string;
   confidence?: number;
   verified?: boolean;

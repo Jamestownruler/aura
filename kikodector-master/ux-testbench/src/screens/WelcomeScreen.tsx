@@ -1,21 +1,28 @@
-import { Check, FileSpreadsheet, Fingerprint, Shield, Users } from 'lucide-react';
+import { FileSpreadsheet, Fingerprint } from 'lucide-react';
 import { Tactile } from '../components/atoms';
 import { haptic } from '../data/utils';
 import { loadSettings, saveSettings } from '../data/db';
 
-const FEATURES = [
+type MarkShape = 'square' | 'circle' | 'triangle';
+
+/**
+ * Feature marks are Bauhaus primitives (square, circle, triangle), not stock
+ * icons: the title and description carry the meaning, so the mark only has to
+ * be structural.
+ */
+const FEATURES: { shape: MarkShape; title: string; desc: string }[] = [
   {
-    icon: <Shield size={20} strokeWidth={1.75} />,
+    shape: 'square',
     title: 'Your face or palm is your ID',
     desc: 'Check in with a look or a hand scan.',
   },
   {
-    icon: <Users size={20} strokeWidth={1.75} />,
+    shape: 'circle',
     title: 'Lists stay on this device',
     desc: 'Import the E-Class Record once, check in offline after that.',
   },
   {
-    icon: <Check size={20} strokeWidth={1.75} />,
+    shape: 'triangle',
     title: 'SF2 file when you need it',
     desc: 'Export the attendance sheet for the class you picked.',
   },
@@ -23,10 +30,9 @@ const FEATURES = [
 
 /**
  * WelcomeScreen — first touch for AuRA.
- * Left-aligned narrow column. Hero holds 4 elements max:
- * mark, headline, subtext, one CTA. Feature block uses hairline
- * dividers (no tinted tiles competing with the brand mark).
- * No entrance stagger. Motion: none on this screen.
+ * Structure polish (`.welcome--polish`): squared geometry and geometric
+ * feature marks instead of stock icons. Palette stays the original Aurora
+ * system.
  */
 export function WelcomeScreen({
   onContinue,
@@ -44,7 +50,7 @@ export function WelcomeScreen({
   };
 
   return (
-    <div className="screen" style={{ padding: 0 }}>
+    <div className="screen welcome--polish" style={{ padding: 0 }}>
       <div className="welcome-scroll">
         <div className="welcome-inner">
           <div className="welcome-hero">
@@ -61,7 +67,7 @@ export function WelcomeScreen({
           <div className="welcome-features">
             {FEATURES.map((feature) => (
               <div key={feature.title} className="feature-row">
-                <div className="feature-icon">{feature.icon}</div>
+                <div className="feature-mark" data-shape={feature.shape} aria-hidden />
                 <div className="feature-copy">
                   <div className="feature-title">{feature.title}</div>
                   <div className="feature-desc">{feature.desc}</div>

@@ -32,6 +32,13 @@ export const DEFAULT_DECODE_OPTIONS = {
 export interface DecodeOptions {
   inversionAttempts?: 'dontInvert' | 'onlyInvert' | 'attemptBoth';
   decodeWidth?: number;
+  /**
+   * Row stride of the luma plane in BYTES. Camera Y planes are row-padded
+   * (FramePlane.bytesPerRow >= width), and decoding a padded buffer as if it
+   * were tightly packed shears the image progressively down the rows -- the
+   * code looks present and never decodes. Omit for tightly packed input.
+   */
+  bytesPerRow?: number;
 }
 
 /**
@@ -98,9 +105,28 @@ export const decodeRgba = (
 };
 
 /**
+ * Drop row padding from a luma plane. Returns the input unchanged when it is
+ * already tightly packed, so the common case costs nothing.
+ */
+export const stripStride = (
+  luma: Uint8Array | Uint8ClampedArray,
+  width: number,
+  height: number,
+  bytesPerRow: number
+): Uint8Array | Uint8ClampedArray => {
+  if (!bytesPerRow || bytesPerRow === width) return luma;
+  const packed = new Uint8Array(width * height);
+  for (let y = 0; y < height; y++) {
+    const from = y * bytesPerRow;
+    packed.set(luma.subarray(from, from + width), y * width);
+  }
+  return packed;
+};
+
+/**
  * Decode a QR straight from a luma plane, downscaling first when the frame is
- * wider than `decodeWidth`. This is the entry point the worklet will call with
- * a Y-plane slice.
+ * wider than `decodeWidth`. This is the entry point the camera pipeline calls
+ * with a Y-plane slice.
  */
 export const decodeLuma = (
   luma: Uint8Array | Uint8ClampedArray,
@@ -108,9 +134,13 @@ export const decodeLuma = (
   height: number,
   options: DecodeOptions = {}
 ): string | null => {
-  if (!luma || width <= 0 || height <= 0 || luma.length < width * height) return null;
+  if (!luma || width <= 0 || height <= 0) return null;
 
-  let rgba: Uint8ClampedArray = lumaToRgba(luma, width, height);
+  const stride = options.bytesPerRow && options.bytesPerRow > width ? options.bytesPerRow : width;
+  if (luma.length < stride * (height - 1) + width) return null;
+
+  const packed = stripStride(luma, width, height, stride);
+  let rgba: Uint8ClampedArray = lumaToRgba(packed, width, height);
   let w = width;
   let h = height;
 

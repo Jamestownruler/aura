@@ -230,7 +230,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
         <Tactile className="import-card" disabled={importBusy} onClick={pickAndParse}
           ariaLabel="Import roster from a DepEd E-Class Record file">
           <div className="import-icon"><FileSpreadsheet size={19} /></div>
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="import-copy">
             <div className="import-title">{importBusy ? 'Reading file…' : 'Import roster'}</div>
             <div className="import-subtitle">From a DepEd E-Class Record (.xlsx)</div>
           </div>
@@ -241,7 +241,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
           onClick={() => { haptic.select(); setAddOpen(true); }}
           ariaLabel="Add a learner manually">
           <div className="import-icon"><UserPlus size={19} /></div>
-          <div style={{ flex: 1, minWidth: 0 }}>
+          <div className="import-copy">
             <div className="import-title">Add learner</div>
             <div className="import-subtitle">For stragglers the ECR missed</div>
           </div>
@@ -283,7 +283,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
           </div>
         )}
 
-        <Glass className="list-glass">
+        <Glass className={`list-glass ${loaded && filtered.length === 0 ? 'list-glass--empty' : ''}`}>
           <div className="list-scroll">
             <div className="roster-content">
               {loaded && filtered.length === 0 && (
@@ -339,7 +339,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
         <div className="overlay">
           <div className="overlay-card">
             <div className="overlay-title">Add learner</div>
-            <div className="overlay-kicker">MANUAL ENTRY</div>
+            <div className="overlay-kicker">Manual entry</div>
 
             <div className="field-label" style={{ marginTop: 12 }}>Full name</div>
             <input
@@ -532,7 +532,7 @@ function ImportPreviewOverlay({ preview, section, sectionName, busy, onCommit, o
     <div className="overlay">
       <div className="overlay-card wide">
         <div className="overlay-title">{preview.fileName}</div>
-        <div className="overlay-kicker">E-CLASS RECORD</div>
+        <div className="overlay-kicker">E-Class Record</div>
 
         {metaLines.length > 0 ? (
           metaLines.map((line) => <div key={line} className="preview-meta">{line}</div>)

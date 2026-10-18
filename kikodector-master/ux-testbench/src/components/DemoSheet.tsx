@@ -47,7 +47,7 @@ export function DemoThresholdSheet({
       />
       <div className="demo-sheet fade-down">
         <div className="demo-handle" />
-        <div className="demo-kicker">DEMO</div>
+        <div className="demo-kicker">Demo</div>
         <div className="demo-title">Demo thresholds</div>
         <div className="demo-lede">Lower bars accept more easily. Student records never change.</div>
 
@@ -69,7 +69,7 @@ export function DemoThresholdSheet({
         />
 
         <div className="ridge-block">
-          <div className="ridge-kicker">PALM SECOND OPINION</div>
+          <div className="ridge-kicker">Palm second opinion</div>
           <div className="ridge-row">
             <div className="ridge-info">
               <div className="ridge-label">Fusion mode</div>
@@ -114,7 +114,7 @@ export function DemoThresholdSheet({
         </div>
 
         <div className="bench-block">
-          <div className="bench-kicker">TEST BENCH — SIMULATED BIOMETRICS</div>
+          <div className="bench-kicker">Test bench: simulated biometrics</div>
           <div className="ridge-row">
             <div className="ridge-info">
               <div className="ridge-label">Next scan result</div>
