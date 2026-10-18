@@ -966,7 +966,18 @@ input::placeholder { color: var(--text-secondary); }
 .list-glass--empty { background: none; border-color: transparent; }
 .list-scroll { max-height: 420px; overflow-y: auto; }
 .state-chips { display: flex; gap: 6px; }
-.chip { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; }
+/* Enrollment state without elevation. The old treatment encoded state as depth
+   ("raised" = to do, "settled" = done), which the hairline rule removed; state
+   now reads from a tint wash on the finished row plus the check pill. Partial
+   keeps its Face/Palm chips, and a name is only muted once it is finished. */
+.enroll-row.enroll-done { background-color: var(--primary-tint); }
+.enroll-row.enroll-partial { background-color: transparent; }
+.enroll-row.enroll-done .student-name { color: var(--text-secondary); font-weight: 500; }
+
+.chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 8px; border-radius: 4px;
+}
 .chip.off { background: var(--surface); border: 1px solid var(--hairline); }
 .chip.on { background: var(--success-tint); }
 .chip-text { font-size: 11px; font-weight: 700; color: var(--text-secondary); }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CircleDot, FileSpreadsheet, Hand, Lock, ScanFace, Search, UserPlus } from 'lucide-react';
+import { Check, CircleDot, FileSpreadsheet, Hand, Lock, ScanFace, Search, UserPlus } from 'lucide-react';
 import { Avatar, BackButton, Glass, Tactile } from '../components/atoms';
 import type { Student } from '../components/atoms';
 import { getSection } from '../config/sections';
@@ -302,7 +302,7 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
                   <Tactile
                     key={student.id}
                     onClick={() => { haptic.select(); setCaptureFor(student.id); }}
-                    className={`student-row ${done ? 'settled' : 'raised'}`}
+                    className={`student-row enroll-row ${done ? 'enroll-done' : partial ? 'enroll-partial' : 'enroll-none'}`}
                     ariaLabel={`Enroll ${student.name}${done ? ', complete' : partial ? ', partial' : ''}`}
                   >
                     <div className="row-inner">
@@ -311,10 +311,16 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
                         <div className={`student-name ${done ? 'logged' : ''}`}>{student.name}</div>
                         <div className="student-id">LRN {student.id}</div>
                       </div>
-                      <div className="state-chips">
-                        <StateChip icon="face" on={Boolean(student.hasFace)} label="Face" />
-                        <StateChip icon="palm" on={Boolean(student.hasPalm)} label="Palm" />
-                      </div>
+                      {done ? (
+                        <div className="logged-pill">
+                          <Check size={13} strokeWidth={3} /> Enrolled
+                        </div>
+                      ) : (
+                        <div className="state-chips">
+                          <StateChip icon="face" on={Boolean(student.hasFace)} label="Face" />
+                          <StateChip icon="palm" on={Boolean(student.hasPalm)} label="Palm" />
+                        </div>
+                      )}
                     </div>
                   </Tactile>
                 );
