@@ -11,6 +11,14 @@ PeriocularImages_10-Betelgeuse/
 10-Betelgeuse-Faceimages/
 kaggle-ocular/
 kaggle-ocular.zip
+# palm-v2-eval overlays/ held palm ROIs named after individual students
+# (Abante, Caguimbal, De Galicia, ...). Those are biometric templates of real
+# people, not sample data. The directory was removed from the working tree in
+# 5267f67 but the blobs stayed in history, recoverable from any earlier commit;
+# git-filter-repo purged the path across all 27 commits on 2026-10-18, before
+# this repo was ever pushed. Re-ignoring it keeps a local copy from being
+# re-added by the next `git add -A`.
+kikodector-master/docs/palm-v2-eval/pre-crop-fix/overlays/
 # (kikodector-master/.gitignore additionally excludes necessery/, Face-Images/,
 #  roster csvs, localStudents.ts, embeddings — keep that posture absolute.)
 
