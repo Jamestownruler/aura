@@ -6,7 +6,12 @@ export interface AttendanceRecord {
   timestamp: string; // ISO format
   time: string; // Display time
   status: 'ON TIME' | 'LATE';
-  method: 'face' | 'palm';
+  /**
+   * How they were verified. 'qr' is not a biometric — it is the phone factor
+   * answering an HMAC challenge (see features/biometrics/qr). The column is
+   * TEXT and the SF2 export writes it verbatim, so it round-trips unchanged.
+   */
+  method: 'face' | 'palm' | 'qr';
   confidence: number;
   verified: boolean;
 }

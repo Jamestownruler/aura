@@ -16,13 +16,17 @@ import { ErrorScreen } from '@/screens/ErrorScreen';
 import { ExportScreen } from '@/screens/ExportScreen';
 import { HomeScreen } from '@/screens/HomeScreen';
 import { SettingsScreen } from '@/screens/SettingsScreen';
+import { QrCheckInScreen } from '@/screens/QrCheckInScreen';
+import type { QrCheckInResult } from '@/screens/QrCheckInScreen';
+import { QrEnrollScreen } from '@/screens/QrEnrollScreen';
+import type { Section as QrEnrolSection } from '@/features/biometrics/qr/qrPayloads';
 import { SuccessScreen } from '@/screens/SuccessScreen';
 import type { ClassRecord, SectionId } from '@/config/sections';
 import { enrollmentService } from '@/services/enrollmentService';
 import { dbService } from '@/services/db';
 import { dedupeByStudentLRN, storageService } from '@/services/storageService';
 import { ThemeProvider, useAppColors, useThemeMode } from '@/theme/ThemeContext';
-import { Biometric, CheckIn, Mode, RecognitionResult, Screen, Student } from '@/types/attendance';
+import { Biometric, CheckIn, CheckInMethod, Mode, RecognitionResult, Screen, Student } from '@/types/attendance';
 import { isLate, toLocalDateKey } from '@/utils/timeUtils';
 import { haptic } from '@/utils/haptics';
 import { playVoice, speakPersonal, warmUpVoice } from '@/utils/voice';
@@ -45,10 +49,24 @@ function AppShell() {
   const [mode, setMode] = useState<Mode>("regular");
   const [selected, setSelected] = useState<Student | null>(null);
   const [records, setRecords] = useState<CheckIn[]>([]);
+  /**
+   * Why the last QR scan was refused, when it is worth telling the student. A
+   * wrong-student code is actionable ("that is another learner's phone"); a
+   * failed HMAC is not, so it gets the generic copy. Kept separate from
+   * `lastScore` because that is a face/palm confidence.
+   */
+  const [qrReason, setQrReason] = useState<string | undefined>(undefined);
   const [screen, setScreen] = useState<Screen>("welcome");
   // Where Settings returns to — Welcome has its own door, everything else home.
   const [settingsReturn, setSettingsReturn] = useState<Screen>("select");
-  const [biometric, setBiometric] = useState<Biometric>("face");
+  /**
+   * How the CURRENT check-in attempt is being verified. Widened to
+   * CheckInMethod because Success/Error must name the real method — after a QR
+   * attempt the old value would still read 'face' and claim "Face check
+   * confirmed". CaptureScreen is the only consumer that needs the narrow type,
+   * and it is only rendered on the capture path, so it narrows at the call.
+   */
+  const [biometric, setBiometric] = useState<CheckInMethod>("face");
   const [roster, setRoster] = useState<Student[]>([]);
   const [demoOpen, setDemoOpen] = useState(false);
   const [faceMatch, setFaceMatch] = useState<number>(BIOMETRIC_THRESHOLDS.FACE_MATCH);
@@ -205,6 +223,34 @@ function AppShell() {
     if (selected) setScreen('biometric');
   }, [selected]);
   const onExport = useCallback(() => setScreen('export'), []);
+  const onEnrolPhones = useCallback(() => setScreen('qr-enroll'), []);
+  const onQr = useCallback(() => {
+    setQrReason(undefined);
+    setBiometric('qr');
+    setScreen('qr');
+  }, []);
+
+  /**
+   * The teacher's phone-setup working set: the active class when one is
+   * committed, otherwise every learner on the device.
+   *
+   * The enrolment payload carries the BATCH (am/pm), not the class id — a class
+   * is a roster and ids are minted per import, so sending the id would fail the
+   * payload's own section check and an imported class could never enrol a
+   * phone.
+   */
+  const enrolStudents = useMemo(
+    () =>
+      roster
+        .map((row) => ({
+          lrn: row.lrn ?? row.id,
+          name: row.name,
+          section: (classRecord?.period ?? 'am') as QrEnrolSection,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' })),
+    [roster, classRecord?.period],
+  );
+
   const onSettings = useCallback(() => {
     setSettingsReturn('home');
     setScreen('settings');
@@ -242,17 +288,18 @@ function AppShell() {
       .catch((error) => console.error('Failed to remember class:', error));
   }, []);
 
-  const logAttendance = async (imageUri: string, recognitionResult?: RecognitionResult) => {
-    if (!selected) {
-      console.error('Cannot log attendance: no student selected');
-      return;
-    }
+  /**
+   * Write one accepted check-in. Single path on purpose: face, palm and QR all
+   * land here, so the save, the dedupe and the success hop cannot drift apart
+   * between them.
+   */
+  const commitCheckIn = useCallback(
+    (method: CheckInMethod, confidence: number, verified: boolean) => {
+      if (!selected) return;
+      const currentTime = new Date();
+      const timeString = currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const status = late ? 'LATE' : 'ON TIME';
 
-    const currentTime = new Date();
-    const timeString = currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const status = late ? 'LATE' : 'ON TIME';
-
-    const acceptRecord = (confidence: number, verified: boolean) => {
       storageService
         .saveAttendance({
           lrn: selected.lrn || selected.id,
@@ -262,7 +309,7 @@ function AppShell() {
           timestamp: currentTime.toISOString(),
           time: timeString,
           status,
-          method: biometric,
+          method,
           confidence,
           verified,
         })
@@ -270,11 +317,25 @@ function AppShell() {
           console.error('Failed to save attendance to storage:', error);
         });
 
-      setRecords((current) => dedupeByStudentLRN([
-        { ...selected, time: timeString, biometric, timestamp: currentTime.toISOString(), confidence, verified },
-        ...current,
-      ]));
-      setScreen("success");
+      setRecords((current) =>
+        dedupeByStudentLRN([
+          { ...selected, time: timeString, biometric: method, timestamp: currentTime.toISOString(), confidence, verified },
+          ...current,
+        ]),
+      );
+      setScreen('success');
+    },
+    [selected, section, late],
+  );
+
+  const logAttendance = async (imageUri: string, recognitionResult?: RecognitionResult) => {
+    if (!selected) {
+      console.error('Cannot log attendance: no student selected');
+      return;
+    }
+
+    const acceptRecord = (confidence: number, verified: boolean) => {
+      commitCheckIn(biometric, confidence, verified);
     };
 
     // Students without a stored template for the chosen biometric fall back
@@ -331,6 +392,37 @@ function AppShell() {
     setScreen("error");
   };
 
+  /**
+   * A QR answer is a check-in exactly like a face or palm match, so it lands on
+   * the same accept/reject path — same save, same spoken result, same late
+   * marking.
+   *
+   * Confidence is fixed at 1: a valid HMAC response is a binary fact, not a
+   * score. Inventing a number here would let it be compared against a cosine
+   * bar it has nothing to do with.
+   */
+  const handleQrResult = useCallback(
+    (result: QrCheckInResult) => {
+      if (!selected) return;
+      if (result.matched) {
+        haptic.success();
+        const firstName = selected.name.split(',')[0].trim().split(' ')[0];
+        speakPersonal(
+          late
+            ? `Thank you, ${firstName}. You are checked in, but marked late.`
+            : `Thank you, ${firstName}. You are checked in.`,
+        );
+        commitCheckIn('qr', 1, true);
+        return;
+      }
+      haptic.error();
+      playVoice('rejected');
+      setQrReason(result.reason);
+      setScreen('error');
+    },
+    [selected, late, commitCheckIn],
+  );
+
   const handleRetry = () => {
     setScreen("biometric");
   };
@@ -373,13 +465,25 @@ function AppShell() {
         <BiometricChoiceScreen 
           student={selected} 
           onBack={() => setScreen("home")} 
-          onChoose={(choice) => { 
-            setBiometric(choice); 
-            setScreen("capture"); 
+          onChoose={(choice) => {
+            setQrReason(undefined);
+            setBiometric(choice);
+            setScreen("capture");
           }}
+          onChooseQr={onQr}
         />
       )}
-      {screen === "capture" && selected && (
+      {screen === "qr" && selected && (
+        <QrCheckInScreen
+          student={selected}
+          onBack={() => setScreen("biometric")}
+          onResult={handleQrResult}
+        />
+      )}
+      {screen === "qr-enroll" && (
+        <QrEnrollScreen students={enrolStudents} onBack={() => setScreen("home")} />
+      )}
+      {screen === "capture" && selected && biometric !== "qr" && (
         <CaptureScreen
           student={selected}
           biometric={biometric}
@@ -402,6 +506,7 @@ function AppShell() {
           matchBar={biometric === "face" ? faceMatch : palmMatch}
           onDone={() => {
             setSelected(null);
+            setQrReason(undefined);
             setScreen("home");
           }}
         />
@@ -412,6 +517,7 @@ function AppShell() {
           matchScore={lastScore ?? undefined}
           matchBar={biometric === "face" ? faceMatch : palmMatch}
           onRetry={handleRetry}
+          message={biometric === 'qr' ? qrReason : undefined}
           onAutoReturn={() => {
             setSelected(null);
             setScreen("home");
@@ -427,6 +533,7 @@ function AppShell() {
       {screen === "settings" && (
         <SettingsScreen
           onBack={() => setScreen(settingsReturn)}
+          onEnrolPhones={onEnrolPhones}
         />
       )}
       <DemoThresholdSheet

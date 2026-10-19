@@ -1,5 +1,5 @@
-import { Hand, ScanFace } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { Hand, ScanFace, Smartphone } from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '../components/ui/Avatar';
@@ -10,12 +10,18 @@ import { haptic } from '../utils/haptics';
 import { BackButton } from '../components/ui/BackButton';
 import { Glass } from '../components/ui/Glass';
 import { initializeFaceNetServiceWithRetry } from '../features/biometrics/face/faceNetService';
+import { qrFactorService } from '../features/biometrics/qr/qrFactorService';
 import { Biometric, Student } from '../types/attendance';
 
 interface BiometricChoiceScreenProps {
   student: Student;
   onBack: () => void;
   onChoose: (choice: Biometric) => void;
+  /**
+   * The phone factor: it has its own screen, so it is its own callback rather
+   * than a `Biometric`. Omitted where QR is not wired up.
+   */
+  onChooseQr?: () => void;
 }
 
 /**
@@ -33,7 +39,7 @@ function templateState(student: Student, biometric: Biometric): boolean | undefi
   return Array.isArray(ratios) ? ratios.length > 0 : undefined;
 }
 
-export function BiometricChoiceScreen({ student, onBack, onChoose }: BiometricChoiceScreenProps) {
+export function BiometricChoiceScreen({ student, onBack, onChoose, onChooseQr }: BiometricChoiceScreenProps) {
   // FaceNet init takes seconds with no feedback - busy state stops the
   // dead-feeling tap and double submissions.
   const [loadingFace, setLoadingFace] = useState(false);
@@ -42,6 +48,23 @@ export function BiometricChoiceScreen({ student, onBack, onChoose }: BiometricCh
   const firstName = student.name.split(',')[0].trim();
   const faceState = templateState(student, 'face');
   const palmState = templateState(student, 'palm');
+  // Read once, not per render: enrolling a phone is a teacher task, not
+  // something that happens while a student is standing here.
+  const [phoneEnrolled, setPhoneEnrolled] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void qrFactorService
+      .hasFactor(student.lrn || student.id)
+      .then((has) => {
+        if (!cancelled) setPhoneEnrolled(has);
+      })
+      .catch((cause: unknown) => {
+        console.warn('Could not read QR factor state:', cause);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [student.id, student.lrn]);
   // null = unknown: render no availability line rather than a wrong claim.
   const faceAvail =
     faceState === undefined
@@ -130,6 +153,26 @@ export function BiometricChoiceScreen({ student, onBack, onChoose }: BiometricCh
             </View>
           </Glass>
         </Tactile>
+        {onChooseQr && (
+          <Tactile
+            onPress={() => { haptic.select(); onChooseQr(); }}
+            accessibilityLabel="Check in with the phone app"
+            accessibilityRole="button"
+          >
+            <Glass style={styles.choiceCard}>
+              <View style={[styles.choiceIcon, { backgroundColor: colors.primaryTint }]}>
+                <Smartphone size={27} color={colors.primary} strokeWidth={1.75}/>
+              </View>
+              <View style={styles.choiceCopy}>
+                <Text style={styles.choiceLabel}>Phone check-in</Text>
+                <Text style={styles.choiceDetail}>Scan the code on this screen with your phone.</Text>
+                <Text style={[styles.choiceAvail, !phoneEnrolled && styles.choiceAvailMissing]}>
+                  {phoneEnrolled ? 'Phone already set up.' : 'No phone set up yet, ask your teacher.'}
+                </Text>
+              </View>
+            </Glass>
+          </Tactile>
+        )}
       </View>
     </SafeAreaView>
   );

@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { AppPalette } from '../constants/theme';
 import { useAppColors, useThemeMode } from '../theme/ThemeContext';
 import { Brand } from '../components/ui/Brand';
-import { Biometric } from '../types/attendance';
+import { CheckInMethod } from '../types/attendance';
 
 // Contactless flow: after a rejection the kiosk returns to home on its own
 // (longer dwell than success so the reason is readable). Try Again still
@@ -14,15 +14,22 @@ import { Biometric } from '../types/attendance';
 const AUTO_RETURN_SECONDS = 6;
 
 interface ErrorScreenProps {
-  biometric: Biometric;
+  biometric: CheckInMethod;
   onRetry: () => void;
   /** Auto-return destination (home) when the student walks away. */
   onAutoReturn: () => void;
   matchScore?: number;
   matchBar?: number;
+  /**
+   * Why this attempt failed, when the reason is worth telling the student.
+   * Face/palm rejections have no useful reason to give (the answer is "try
+   * again, better"); a QR rejection does — "that code is for another student"
+   * is actionable, and leaving it out sends them round the loop again.
+   */
+  message?: string;
 }
 
-export function ErrorScreen({ biometric, onRetry, onAutoReturn, matchScore, matchBar }: ErrorScreenProps) {
+export function ErrorScreen({ biometric, onRetry, onAutoReturn, matchScore, matchBar, message }: ErrorScreenProps) {
   const colors = useAppColors();
   const { mode } = useThemeMode();
   const styles = useMemo(() => makeStyles(colors), [colors]);
@@ -68,16 +75,20 @@ export function ErrorScreen({ biometric, onRetry, onAutoReturn, matchScore, matc
             <X size={17} color={color} strokeWidth={1.75}/>
           </View>
         </Reanimated.View>
-        <Text style={[styles.errorEyebrow, { color }]}>
-          Not recognized
+        <Text style={styles.errorEyebrow}>
+          {biometric === 'qr' ? 'Not verified' : 'Not recognized'}
         </Text>
         <Text style={styles.errorTitle}>
-          We could not match that scan.
+          {biometric === 'qr' ? 'That code did not verify.' : 'We could not match that scan.'}
         </Text>
         <Text style={styles.errorSubtitle}>
-          {biometric === "face"
-            ? "Face the camera in good light and try again."
-            : "Hold your palm steady in good light and try again."}
+          {message
+            ? message
+            : biometric === 'face'
+              ? "Face the camera in good light and try again."
+              : biometric === 'palm'
+                ? "Hold your palm steady in good light and try again."
+                : "Ask your phone for a fresh code and scan it again."}
         </Text>
         <View style={styles.errorCard}>
           <View style={styles.tipIcon}>

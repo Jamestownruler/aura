@@ -1,13 +1,14 @@
-import { Alert, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { AlarmClock, CalendarDays, Check, FileSpreadsheet, KeyRound, Moon, Smartphone, Sun, Tablet, Trash2, UserMinus } from 'lucide-react-native';
+import { Alert, Linking, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AlarmClock, CalendarDays, Check, ExternalLink, FileSpreadsheet, KeyRound, Moon, Smartphone, Sun, Tablet, Trash2, UserMinus } from 'lucide-react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BackButton } from '@/components/ui/BackButton';
 import { Glass } from '@/components/ui/Glass';
 import { PinGateScreen } from '@/components/ui/PinGate';
 import { Tactile } from '@/components/ui/Tactile';
 import { BorderRadius, Type } from '@/constants/theme';
 import type { AppPalette } from '@/constants/theme';
+import { AURA_QR_APP_URL, isAuraQrHosted } from '@/features/biometrics/qr/hosting';
 import { enrollmentService } from '@/services/enrollmentService';
 import { storageService, AppSettings } from '@/services/storageService';
 import { haptic } from '@/utils/haptics';
@@ -15,7 +16,7 @@ import { useThemeMode, useAppLayout, useAppColors } from '@/theme/ThemeContext';
 
 type Stage = 'gate' | 'menu' | 'change-pin' | 'delete' | 'date';
 
-export function SettingsScreen({ onBack }: { onBack: () => void }) {
+export function SettingsScreen({ onBack, onEnrolPhones }: { onBack: () => void; onEnrolPhones: () => void }) {
   const colors = useAppColors();
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const [settings, setSettings] = useState<AppSettings>({});
@@ -61,7 +62,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
                 storageService.clearSettings(),
               ]);
               setSettings({});
-              // A wipe clears the PIN too â€” the gate offers a fresh create.
+              // A wipe clears the PIN too Ã¢â‚¬â€ the gate offers a fresh create.
               setStage('gate');
             } catch (error) {
               console.error('Failed to wipe all data:', error);
@@ -115,6 +116,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <MenuStage
           settings={settings}
           onChangePin={() => setStage('change-pin')}
+          onEnrolPhones={onEnrolPhones}
           onDeleteStudent={() => setStage('delete')}
           onDeleteAll={confirmDeleteAll}
           onSetDate={() => setStage('date')}
@@ -144,17 +146,40 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 interface MenuStageProps {
   settings: AppSettings;
   onChangePin: () => void;
+  onEnrolPhones: () => void;
   onDeleteStudent: () => void;
   onDeleteAll: () => void;
   onSetDate: () => void;
   onSetExportFormat: (format: 'daily' | 'monthly') => void;
 }
 
-function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetDate, onSetExportFormat }: MenuStageProps) {
+function MenuStage({ settings, onChangePin, onEnrolPhones, onDeleteStudent, onDeleteAll, onSetDate, onSetExportFormat }: MenuStageProps) {
   const colors = useAppColors();
   const { mode: themeMode, setMode: setThemeMode } = useThemeMode();
   const { layout: layoutMode, setLayout } = useAppLayout();
   const styles = useMemo(() => makeStyles(colors), [colors]);
+  const qrHosted = useMemo(() => isAuraQrHosted(), []);
+
+  /**
+   * Open the PWA in the system browser rather than an in-app webview.
+   *
+   * A webview is the wrong tool here for a reason that is easy to miss: the
+   * student must INSTALL this to the home screen for the offline storage to
+   * survive iOS's 7-day eviction (COMPATIBILITY.md §1). A webview cannot be
+   * added to the home screen, so opening it in-app would quietly produce an
+   * install that loses its enrolment after a week. The system browser gives the
+   * teacher the Add-to-Home-Screen flow and nothing else does.
+   */
+  const openAuraQr = useCallback(async () => {
+    haptic.select();
+    try {
+      await Linking.openURL(AURA_QR_APP_URL);
+    } catch (cause: unknown) {
+      console.warn('Could not open the AuRA QR link:', cause);
+      Alert.alert('Could not open', `Open this on a phone instead:\n\n${AURA_QR_APP_URL}`);
+    }
+  }, []);
+
   return (
     <ScrollView contentContainerStyle={styles.menuScroll} showsVerticalScrollIndicator={false}>
       <View style={styles.menuIntro}>
@@ -173,6 +198,37 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
             </View>
           </View>
         </Tactile>
+
+        <Tactile onPress={onEnrolPhones} style={styles.menuPress}>
+          <View style={styles.menuRow}>
+            <View style={[styles.menuIcon, { backgroundColor: colors.primaryTint }]}>
+              <Smartphone size={21} color={colors.primary} />
+            </View>
+            <View style={styles.menuCopy}>
+              <Text style={styles.menuTitle}>Phone check-in</Text>
+              <Text style={styles.menuSubtitle}>Set up a student&apos;s phone as a second way to check in</Text>
+            </View>
+          </View>
+        </Tactile>
+
+        {/* The PWA link, not the enrolment flow. Enrolling needs a student, but
+            downloading the PWA does not, and it is the thing that goes wrong
+            first (misspelled URL, phone offline on first open). Shown only when
+            a real deployment is configured: a dead link mid-class is worse than
+            an honest absence. */}
+        {qrHosted && (
+          <Tactile onPress={openAuraQr} style={styles.menuPress} accessibilityLabel="Open the AuRA QR phone app">
+            <View style={styles.menuRow}>
+              <View style={[styles.menuIcon, { backgroundColor: colors.successTint }]}>
+                <ExternalLink size={21} color={colors.success} />
+              </View>
+              <View style={styles.menuCopy}>
+                <Text style={styles.menuTitle}>Open AuRA QR on a phone</Text>
+                <Text style={styles.menuSubtitle}>Install it once on the student&apos;s phone, then add it to the home screen</Text>
+              </View>
+            </View>
+          </Tactile>
+        )}
 
         <Tactile onPress={onDeleteStudent} style={styles.menuPress}>
           <View style={styles.menuRow}>
@@ -492,7 +548,7 @@ function DateStage({ settings, setSettings, onBack }: DateStageProps) {
   const [value, setValue] = useState(settings.autoClearDate ?? '');
   const [saved, setSaved] = useState<boolean>(false);
 
-  // Fix-plan.md P2.12: regex alone accepted 2026-13-99 — require a real
+  // Fix-plan.md P2.12: regex alone accepted 2026-13-99 â€” require a real
   // calendar date (UTC round-trip, so local TZ can't shift the day).
   const valid = useMemo(() => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;

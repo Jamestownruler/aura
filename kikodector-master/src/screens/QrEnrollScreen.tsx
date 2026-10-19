@@ -1,0 +1,315 @@
+import { AlertTriangle, Check, KeyRound, Smartphone } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { BackButton } from '../components/ui/BackButton';
+import { Glass } from '../components/ui/Glass';
+import { Tactile } from '../components/ui/Tactile';
+import type { AppPalette } from '../constants/theme';
+import { QrCodeView } from '../features/biometrics/qr/QrCode';
+import { qrFactorService } from '../features/biometrics/qr/qrFactorService';
+import type { QrEnrolment } from '../features/biometrics/qr/qrFactorService';
+import type { Section } from '../features/biometrics/qr/qrPayloads';
+import { useAppColors } from '../theme/ThemeContext';
+import { haptic } from '../utils/haptics';
+
+/**
+ * Kiosk QR enrolment (AuRA-QR/PWA-PLAN.md step 6e) â€” the teacher-facing
+ * one-time setup that gives a student's phone its key.
+ *
+ * THE CODE ON THIS SCREEN IS A KEY, NOT A LABEL
+ *   The enrolment payload is the only payload carrying the student's secret.
+ *   Whoever photographs it can answer as that student until the secret is
+ *   rotated, so this screen is deliberately a dead end: the code exists only
+ *   while it is on screen, it cannot be re-opened without rotating the secret,
+ *   and it says out loud not to photograph it.
+ *
+ * RE-ENROLLING IS THE NORMAL CASE
+ *   A lost, replaced or wiped phone is not an error state. Enrolling again
+ *   issues a NEW secret and the old phone stops verifying immediately â€” which
+ *   is the whole recovery story, and why this list marks who is already set up
+ *   instead of hiding them.
+ */
+
+export interface QrEnrollStudent {
+  lrn: string;
+  name: string;
+  section: Section;
+}
+
+export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent[]; onBack: () => void }) {
+  const colors = useAppColors();
+  const styles = useMemo(() => makeStyles(colors), [colors]);
+
+  const [target, setTarget] = useState<QrEnrollStudent | null>(null);
+  const [issued, setIssued] = useState<QrEnrolment | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [enrolledLrns, setEnrolledLrns] = useState<Set<string>>(new Set());
+
+  // Presence is read once per mount: re-enrolling rotates the secret, so the
+  // list must not claim "already set up" for a student whose code is now gone.
+  useEffect(() => {
+    let cancelled = false;
+    void qrFactorService
+      .factorLrns()
+      .then((lrns) => {
+        if (!cancelled) setEnrolledLrns(new Set(lrns));
+      })
+      .catch((cause: unknown) => {
+        console.warn('Could not read QR factor list:', cause);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const start = useCallback(
+    async (student: QrEnrollStudent) => {
+      haptic.select();
+      try {
+        const enrolment = await qrFactorService.enrol({
+          lrn: student.lrn,
+          name: student.name,
+          section: student.section,
+        });
+        setTarget(student);
+        setIssued(enrolment);
+        setError(null);
+      } catch (cause) {
+        console.error('Failed to enrol phone:', cause);
+        setError(cause instanceof Error ? cause.message : 'Could not create a code for this student.');
+      }
+    },
+    [],
+  );
+
+  if (issued && target) {
+    return (
+      <SafeAreaView style={styles.screen}>
+        <View style={styles.header}>
+          <BackButton
+            onPress={() => {
+              setIssued(null);
+              setTarget(null);
+            }}
+          />
+          <Text style={styles.headerTitle}>Show this once</Text>
+          <View style={styles.headerSpacer} />
+        </View>
+
+        <View style={styles.qrShow}>
+          <Text style={styles.qrTitle} numberOfLines={1}>
+            {target.name}
+          </Text>
+          {/* PURE black on PURE white â€” a tinted code renders, looks fine, and
+              never scans. See QrCodeView. */}
+          <View style={styles.qrCard}>
+            <QrCodeView value={issued.payload} size={288} />
+            <Text style={styles.qrCardFoot}>One-time setup code</Text>
+          </View>
+
+          <View style={styles.qrWarn}>
+            <AlertTriangle size={16} color={colors.late} strokeWidth={2} />
+            <Text style={styles.qrWarnText}>
+              This code is {target.name.split(',')[0].trim()}&apos;s key. Show it once, in person, and do not photograph,
+              print, or share it.
+            </Text>
+          </View>
+
+          <Text style={styles.qrInstruction}>
+            On the student&apos;s phone: open the AuRA check-in app, choose &quot;Set up this phone&quot;, and scan the code.
+          </Text>
+
+          <Tactile
+            onPress={() => {
+              haptic.success();
+              setIssued(null);
+              setTarget(null);
+            }}
+            accessibilityLabel="Done, the code is no longer shown"
+            accessibilityRole="button"
+          >
+            <View style={styles.bigButton}>
+              <Text style={styles.bigButtonText}>Done</Text>
+            </View>
+          </Tactile>
+          <Text style={styles.autoHint}>
+            Leaving this screen discards the code. To set up another phone, enrol the student again.
+          </Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.header}>
+        <BackButton onPress={onBack} />
+        <Text style={styles.headerTitle}>Phone check-in</Text>
+        <View style={styles.headerSpacer} />
+      </View>
+
+      <View style={styles.intro}>
+        <Text style={styles.headline}>Set up a student&apos;s phone.</Text>
+        <Text style={styles.subtitle}>
+          One scan per phone, done in person. Face and palm keep working. This is the second way in, for students whose
+          face or palm will not scan.
+        </Text>
+      </View>
+
+      {error !== null && <Text style={styles.error}>{error}</Text>}
+
+      <View style={styles.listWrap}>
+        {students.length === 0 ? (
+          <Text style={styles.empty}>No students on this device yet.</Text>
+        ) : (
+          <Glass style={styles.listGlass}>
+            <View style={styles.listScroll}>
+              {students.map((student) => {
+                const has = enrolledLrns.has(student.lrn);
+                return (
+                  <Tactile
+                    key={student.lrn}
+                    onPress={() => {
+                      void start(student);
+                    }}
+                    accessibilityLabel={`Enrol ${student.name}'s phone`}
+                    accessibilityRole="button"
+                  >
+                    <View style={styles.row}>
+                      <View style={styles.rowCopy}>
+                        <Text style={styles.rowName} numberOfLines={1}>
+                          {student.name}
+                        </Text>
+                        <Text style={styles.rowId}>LRN {student.lrn}</Text>
+                      </View>
+                      <View style={[styles.chip, has ? styles.chipOn : styles.chipOff]}>
+                        {has ? (
+                          <Check size={13} color={colors.success} strokeWidth={3} />
+                        ) : (
+                          <Smartphone size={13} color={colors.textSecondary} strokeWidth={2} />
+                        )}
+                        <Text style={[styles.chipText, has && styles.chipTextOn]}>
+                          {has ? 'Enrolled' : 'Set up'}
+                        </Text>
+                      </View>
+                    </View>
+                  </Tactile>
+                );
+              })}
+            </View>
+          </Glass>
+        )}
+      </View>
+
+      <View style={styles.note}>
+        <View style={[styles.noteIcon, { backgroundColor: colors.primaryTint }]}>
+          <KeyRound size={21} color={colors.primary} />
+        </View>
+        <Text style={styles.noteText}>
+          Each phone&apos;s key stays on this device. Re-enrolling a student issues a new key and the old phone stops working.
+          That is how a lost phone is handled.
+        </Text>
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const makeStyles = (c: AppPalette) =>
+  StyleSheet.create({
+    screen: {
+      flex: 1,
+      minHeight: '100%',
+      backgroundColor: c.background,
+      paddingHorizontal: 16,
+      paddingTop: 16,
+      paddingBottom: 24,
+    },
+    header: { height: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    headerTitle: { fontSize: 15, fontWeight: '700', color: c.text },
+    headerSpacer: { width: 44 },
+
+    intro: { marginTop: 8, marginBottom: 12 },
+    headline: { fontSize: 22, fontWeight: '700', letterSpacing: -0.4, color: c.text },
+    subtitle: { fontSize: 15, color: c.textSecondary, lineHeight: 21, marginTop: 4 },
+
+    error: { fontSize: 13, fontWeight: '600', color: c.danger, marginBottom: 8 },
+
+    listWrap: { flex: 1, minHeight: 0 },
+    listGlass: { maxHeight: 380, borderRadius: 18, overflow: 'hidden' },
+    listScroll: { maxHeight: 380 },
+    row: {
+      minHeight: 64,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderBottomWidth: 1,
+      borderBottomColor: c.hairline,
+    },
+    rowCopy: { flex: 1, minWidth: 0 },
+    rowName: { fontSize: 15, fontWeight: '600', color: c.text },
+    rowId: { fontSize: 13, color: c.textSecondary, marginTop: 2 },
+
+    chip: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 5,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 999,
+      borderWidth: 1,
+    },
+    chipOff: { borderColor: c.hairline, backgroundColor: c.surface },
+    chipOn: { borderColor: c.success },
+    chipText: { fontSize: 11, fontWeight: '700', color: c.textSecondary },
+    chipTextOn: { color: c.success },
+
+    empty: { fontSize: 14, color: c.textSecondary, textAlign: 'center', marginTop: 24 },
+
+    note: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginTop: 14 },
+    noteIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    noteText: { flex: 1, fontSize: 13, fontWeight: '500', color: c.textSecondary, lineHeight: 18 },
+
+    qrShow: { flex: 1, alignItems: 'center', paddingTop: 8 },
+    qrTitle: { fontSize: 22, fontWeight: '700', letterSpacing: -0.4, color: c.text, marginBottom: 12 },
+    qrCard: { backgroundColor: '#ffffff', borderRadius: 20, padding: 14, alignItems: 'center' },
+    qrCardFoot: { marginTop: 10, fontSize: 11, fontWeight: '600', letterSpacing: 0.6, color: '#6b6b7a' },
+    qrWarn: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      gap: 8,
+      maxWidth: 340,
+      marginTop: 20,
+      padding: 12,
+      borderRadius: 14,
+      backgroundColor: c.lateTint,
+    },
+    qrWarnText: { flex: 1, fontSize: 13, lineHeight: 18, color: c.late },
+    qrInstruction: {
+      maxWidth: 340,
+      marginTop: 16,
+      fontSize: 14,
+      lineHeight: 20,
+      textAlign: 'center',
+      color: c.textSecondary,
+    },
+    bigButton: {
+      width: '100%',
+      height: 56,
+      marginTop: 20,
+      borderRadius: 18,
+      backgroundColor: c.primary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    bigButtonText: { fontSize: 17, fontWeight: '700', color: '#ffffff' },
+    autoHint: { fontSize: 13, color: c.textSecondary, textAlign: 'center', marginTop: 12 },
+  });

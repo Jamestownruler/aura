@@ -51,6 +51,19 @@ export function dedupeByStudentLRN<T extends { lrn?: string; id?: string; timest
   return [...latest.values()];
 }
 
+/**
+ * The column is free TEXT, so an unrecognised value must NOT be folded into
+ * 'face': a QR check-in read back as FACE would be a silent lie in the export
+ * and on the summary screen. Unknown -> 'face' is the old behaviour and is
+ * wrong now that 'qr' exists, so each known value is matched and anything else
+ * is kept as-is for the export to surface.
+ */
+function toMethod(raw: string): AttendanceRecord['method'] {
+  const value = raw.toLowerCase();
+  if (value === 'palm' || value === 'qr') return value;
+  return 'face';
+}
+
 function rowToRecord(row: AttendanceRow): AttendanceRecord {
   return {
     lrn: row.lrn,
@@ -60,7 +73,7 @@ function rowToRecord(row: AttendanceRow): AttendanceRecord {
     timestamp: row.timestamp,
     time: row.time,
     status: row.status === 'LATE' ? 'LATE' : 'ON TIME',
-    method: row.method === 'palm' ? 'palm' : 'face',
+    method: toMethod(row.method),
     confidence: row.confidence,
     verified: Boolean(row.verified),
   };

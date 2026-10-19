@@ -7,7 +7,7 @@ import type { AppPalette } from '../constants/theme';
 import { useAppColors, useThemeMode } from '../theme/ThemeContext';
 import { Avatar } from '../components/ui/Avatar';
 import { Brand } from '../components/ui/Brand';
-import { Biometric, Student } from '../types/attendance';
+import { CheckInMethod, Student } from '../types/attendance';
 
 // Contactless flow: the student walks away after this screen; it returns to
 // home on its own so the next student can step up. Done still works.
@@ -16,7 +16,7 @@ const AUTO_RETURN_SECONDS = 6;
 
 interface SuccessScreenProps {
   student: Student;
-  biometric: Biometric;
+  biometric: CheckInMethod;
   late: boolean;
   matchScore?: number;
   matchBar?: number;
@@ -40,10 +40,10 @@ export function SuccessScreen({ student, biometric, late, matchScore, matchBar, 
     }).start();
   }, [barProgress]);
   // Hold the callback in a ref: index re-renders every second (clock) and
-  // recreates this prop — listing it in the effect deps would reset the
+  // recreates this prop â€” listing it in the effect deps would reset the
   // timer each tick and the auto-return would never fire.
   const onDoneRef = useRef(onDone);
-  // Latest-ref sync after render — never during it (react-hooks/refs).
+  // Latest-ref sync after render â€” never during it (react-hooks/refs).
   useEffect(() => {
     onDoneRef.current = onDone;
   });
@@ -77,7 +77,7 @@ export function SuccessScreen({ student, biometric, late, matchScore, matchBar, 
           {late ? "Recorded as late." : "You're checked in."}
         </Text>
         <Text style={styles.successSubtitle}>
-          {biometric === "face" ? "Face check confirmed." : "Palm check confirmed."}
+          {biometric === "face" ? "Face check confirmed." : biometric === "palm" ? "Palm check confirmed." : "Phone code confirmed."}
         </Text>
         <View style={styles.successCard}>
           <Avatar student={student}/>

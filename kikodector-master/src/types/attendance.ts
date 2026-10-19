@@ -1,6 +1,15 @@
 export type Mode = "regular" | "testing";
 export type Biometric = "face" | "palm";
-export type Screen = "welcome" | "select" | "home" | "biometric" | "capture" | "success" | "error" | "export" | "settings";
+/**
+ * How a learner was verified. Wider than `Biometric` because the QR factor is
+ * not a biometric template: it has no embedding and no match bar, so widening
+ * `Biometric` would drag `Student.faceEmbedding / palmTemplate` lookups and
+ * every `biometric === 'face'` threshold branch along with it. Keep the two
+ * apart — `Biometric` means "a template that could be matched", this means
+ * "a check-in record".
+ */
+export type CheckInMethod = Biometric | "qr";
+export type Screen = "welcome" | "select" | "home" | "biometric" | "capture" | "success" | "error" | "export" | "settings" | "qr" | "qr-enroll";
 
 export interface RecognitionResult {
   matched: boolean;
@@ -38,7 +47,7 @@ export interface Student {
 
 export interface CheckIn extends Student {
   time: string;
-  biometric: Biometric;
+  biometric: CheckInMethod;
   timestamp?: string; // ISO format for storage
   confidence?: number;
   verified?: boolean;
