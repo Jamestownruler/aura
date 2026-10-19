@@ -4,7 +4,12 @@ Companion to `PWA-PLAN.md` (the design) and `QR-PLAN.md` (the original phone-pre
 direction, superseded for the protocol section). This file is just: where we are, what is left,
 and what nobody can prove without a device.
 
-Last updated after `a9a8266`.
+Last updated after `026b12b`.
+
+> **Step 6e and the hosting setup are done; 6f (device evidence) is not.**
+> The PWA has never been deployed and the two-scan flow has never run on real
+> phones. See `../HOSTING-GET-BACK-TO-THIS.md` for the short version — it is the
+> shortest path to finishing this, and this file is the long one.
 
 ---
 
@@ -20,7 +25,8 @@ Last updated after `a9a8266`.
 | 4 | Storage, state machine, response QR, PWA shell | `0d7be2f` |
 | 5 | Service worker, manifest, offline verified | `a9a8266` |
 
-`node check.js` → **301 checks green**. `node ../kikodector-master/scripts/guard.mjs` → passed.
+`node check.js` → **320 checks green**. `node ../kikodector-master/scripts/guard.mjs` → passed,
+including the deploy-set gate (`scripts/build-deploy.mjs --check`).
 
 ### What "green" actually means
 
@@ -119,6 +125,7 @@ cd AuRA-QR
 node check.js                 # everything; needs python for the OpenSSL oracle
 node check.js --serve         # serve pwa/selftest.html on a real phone
 node scripts/vendor-deps.mjs --check   # vendored jsQR/qrcode still match node_modules
+node scripts/build-deploy.mjs --check  # deployable file set is complete (sw.js!)
 
 cd ../kikodector-master
 npm test                      # includes the repo guard
