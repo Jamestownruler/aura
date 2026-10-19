@@ -502,6 +502,20 @@ stage(6, 'build gates');
   } else {
     warn('AuRA-QR/check.js not found — crypto audit skipped');
   }
+
+  // The deployable PWA file set. sw.js is deliberately absent from its own
+  // PRECACHE list (a worker cannot precache itself), so the deploy set is not
+  // derivable from PRECACHE alone - sw.js was dropped from the built folder once
+  // already, and the deployed app registered a worker that 404'd, meaning
+  // offline silently did not work while every online test passed. This gate
+  // makes that drift a build failure instead of a deployment bug.
+  const buildDeploy = join(WS, 'AuRA-QR', 'scripts', 'build-deploy.mjs');
+  if (existsSync(buildDeploy)) {
+    run('AuRA-QR deploy set (sw.js + precache)', process.execPath,
+      [buildDeploy, '--check'], join(WS, 'AuRA-QR'));
+  } else {
+    warn('AuRA-QR/scripts/build-deploy.mjs not found — deploy set unchecked');
+  }
 }
 
 // ================================================= SUMMARY
