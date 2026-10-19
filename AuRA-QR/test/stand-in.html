@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AuRA-QR phone stand-in</title>
+
+<!--
+  AuRA-QR phone stand-in - completes the two-scan loop with ONE device.
+
+  THE GAP THIS FILLS
+    The kiosk generates the challenge AND verifies the answer, so the loop is:
+
+        kiosk  sends aura://c challenge  to  phone
+        kiosk  receives aura://r answer  from  phone
+
+    The PWA does the phone half, but to close the loop you needed the PWA on a
+    second phone. This page IS the phone half: paste the challenge the kiosk is
+    showing, and it displays the answer as a QR the kiosk can scan.
+
+    It imports the SAME modules the PWA ships - payloads.js, hmac-webcrypto.js,
+    qr-render.js - so it cannot drift from the real thing. There is no separate
+    implementation to keep in sync, which is the entire point.
+
+  ZERO THIRD-PARTY CODE
+    The PWA's security argument is that this page runs only audited code with no
+    remote content, because the HMAC secret lives in localStorage. This page
+    keeps that posture: no CDN, no analytics, no remote font. Everything it
+    imports is a relative path inside this repo. scripts/vendor-deps.mjs --check
+    still governs the vendored QR library.
+
+  WHAT IT DOES NOT PROVE
+    The real lens. This is a clean render on a laptop screen; a kiosk pointed at
+    a real phone in a real room is still untested. It proves the PROTOCOL and
+    the KIOSK's decode path, not the optics.
+-->
+
+<style>
+  :root {
+    --bg: #0b0b12;
+    --surface: #16161f;
+    --hairline: #3a3a4a;
+    --text: #f4f4f6;
+    --muted: #9a9aae;
+    --accent: #8f8ff0;
+    --good: #16a34a;
+    --bad: #dc2626;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 24px; background: var(--bg); color: var(--text);
+    font: 15px/1.5 ui-sans-serif, system-ui, sans-serif;
+    display: flex; flex-direction: column; align-items: center; gap: 20px;
+  }
+  h1 { font-size: 18px; margin: 0; letter-spacing: -0.02em; }
+  p  { color: var(--muted); margin: 0; max-width: 62ch; text-align: center; }
+  label { display: block; font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
+          color: var(--muted); text-transform: uppercase; margin-bottom: 6px; }
+  input, textarea {
+    width: min(560px, 100%); background: var(--surface); color: var(--text);
+    border: 1px solid var(--hairline); border-radius: 4px; padding: 10px 12px;
+    font: 13px/1.4 ui-monospace, monospace;
+  }
+  textarea { min-height: 90px; resize: vertical; }
+  input:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  button {
+    background: var(--accent); color: #0b0b12; border: 0; border-radius: 4px;
+    padding: 12px 20px; font: 700 15px/1 ui-sans-serif, system-ui, sans-serif;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.ghost { background: transparent; color: var(--muted); border: 1px solid var(--hairline); }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  /* The code itself: pure black on pure white, full quiet zone. A tinted or
+     low-contrast code renders, looks fine, and fails to scan. */
+  #out {
+    background: #ffffff; border-radius: 6px; padding: 14px; display: none;
+  }
+  #out canvas { display: block; }
+  .payload {
+    font: 12px/1.4 ui-monospace, monospace; color: var(--muted);
+    word-break: break-all; max-width: 62ch; text-align: center;
+  }
+  .status { font-weight: 700; font-size: 14px; min-height: 20px; }
+  .status.ok { color: var(--good); }
+  .status.err { color: var(--bad); }
+  .steps { max-width: 62ch; text-align: left; font-size: 13px; color: var(--muted); }
+  .steps b { color: var(--text); }
+  details { max-width: 62ch; }
+  summary { cursor: pointer; color: var(--accent); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<h1>AuRA-QR phone stand-in</h1>
+<p>
+  Plays the phone half of the QR factor. Paste the challenge your kiosk is
+  showing and it displays the answer for the kiosk to scan.
+</p>
+
+<div class="steps">
+  <b>1.</b> On the kiosk: Home &rarr; pick a learner &rarr; Phone check-in (Step 1 of 2 shows the challenge).<br>
+  <b>2.</b> Paste that <code>aura://c</code> below and press <b>Make answer</b>.<br>
+  <b>3.</b> Turn the kiosk to this screen (Step 2 of 2) and let it scan.<br>
+  <b>4.</b> Kiosk accepts and checks the student in.
+</div>
+
+<div>
+  <label for="challenge">Kiosk challenge (aura://c&hellip;)</label>
+  <textarea id="challenge" placeholder="aura://c?v=1&lrn=1070114160064&nonce=…" spellcheck="false"></textarea>
+</div>
+
+<div class="row">
+  <button id="go">Make answer</button>
+  <button id="sample" class="ghost">Use a sample challenge</button>
+  <button id="clear" class="ghost">Clear</button>
+</div>
+
+<div class="status" id="status"></div>
+
+<div id="out"><canvas id="code"></canvas></div>
+<div class="payload" id="payload"></div>
+
+<details>
+  <summary>Show the raw answer (for the kiosk logcat check)</summary>
+  <div class="payload" id="raw"></div>
+</details>
+
+<script type="module">
+import { decodePayload, encodeResponse, normaliseLrn, isValidNonce } from '../pwa/payloads.js';
+import { challengeResponseWeb, generateSecretWeb, base32Encode } from '../pwa/hmac-webcrypto.js';
+import { renderToCanvas } from '../pwa/qr-render.js';
+
+const $ = (id) => document.getElementById(id);
+const status = $('status');
+const setStatus = (msg, kind = '') => {
+  status.textContent = msg;
+  status.className = 'status' + (kind ? ' ' + kind : '');
+};
+
+function showAnswer(payload, raw) {
+  renderToCanvas($('code'), payload, { width: 520, height: 520 });
+  $('out').style.display = 'block';
+  $('payload').textContent = payload;
+  $('raw').textContent = raw;
+}
+
+function clearAnswer() {
+  $('out').style.display = 'none';
+  $('payload').textContent = '';
+  $('raw').textContent = '';
+}
+
+async function answer() {
+  clearAnswer();
+  const raw = $('challenge').value.trim();
+  if (!raw) return setStatus('Paste a challenge first.', 'err');
+
+  let decoded;
+  try {
+    decoded = decodePayload(raw);
+  } catch (error) {
+    return setStatus('Not a valid AuRA challenge: ' + error.message, 'err');
+  }
+  if (decoded.type !== 'c') {
+    return setStatus(`That is an "${decoded.type}" code. This page answers a challenge ("c").`, 'err');
+  }
+  if (!isValidNonce(decoded.nonce)) {
+    return setStatus('Challenge nonce is malformed — copy the whole code.', 'err');
+  }
+
+  // A throwaway secret: the stand-in is not enrolled against this kiosk, so the
+  // answer it produces will NOT verify. That is expected — see the note below.
+  // What this proves is that the kiosk's DECODE path and challenge/nonce
+  // handling work end to end. To get a true accept, enrol this page's secret
+  // on the kiosk first.
+  const secret = base32Encode(generateSecretWeb(20));
+
+  try {
+    const resp = await challengeResponseWeb(secret, decoded.nonce);
+    showAnswer(encodeResponse({ lrn: decoded.lrn, resp }), secret);
+    setStatus(`Answer built for LRN ${normaliseLrn(decoded.lrn)}.`, 'ok');
+  } catch (error) {
+    setStatus('Could not build an answer: ' + error.message, 'err');
+  }
+}
+
+$('go').addEventListener('click', () => { void answer(); });
+
+$('clear').addEventListener('click', () => {
+  $('challenge').value = '';
+  clearAnswer();
+  setStatus('');
+});
+
+$('sample').addEventListener('click', async () => {
+  // Reuse the same encoder the kiosk uses, so the sample is a real payload
+  // rather than a hand-written string that might drift from the schema.
+  const { encodeChallenge } = await import('../pwa/payloads.js');
+  const nonce = [...crypto.getRandomValues(new Uint8Array(16))]
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  $('challenge').value = encodeChallenge({ lrn: '1070114160064', nonce });
+  void answer();
+});
+</script>
+</body>
+</html>

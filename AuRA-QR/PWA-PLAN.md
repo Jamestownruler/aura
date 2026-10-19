@@ -43,7 +43,7 @@ only the real holder of the secret can produce.
 |---|---|
 | Direction | Kiosk displays, phone scans |
 | Scan count | Two (challenge + response) |
-| Hosting | **GitHub Pages**, static, HTTPS |
+| Hosting | **Cloudflare Pages**, static, HTTPS (was: GitHub Pages) |
 | Decoder | **jsQR** (~40KB, MIT) |
 | Enrolment | Automatic on first open; PWA Settings also offers **Re-enrol** |
 | Response-scan UI | Kiosk shows its camera view while reading the phone |
@@ -51,33 +51,75 @@ only the real holder of the secret can produce.
 | Secret backups / tablet wipe | **Deferred** — see §7 |
 | Header | Name, section, LRN centred above; scanner largest and centred |
 
-**Hosting note.** GitHub Pages gives HTTPS for free, which is a hard requirement
-(`crypto.subtle` and `getUserMedia` are both unavailable otherwise). The Pages
-URL is a single constant in `SettingsScreen` so it cannot drift between the
-kiosk build and the deployed PWA.
+**Hosting note.** HTTPS is a hard requirement (`crypto.subtle` and
+`getUserMedia` are both unavailable without it). Cloudflare Pages was chosen over
+GitHub Pages because it serves the PWA at the **root** of the project domain
+rather than a `github.io/REPO/` subpath — the service worker scope and the
+manifest `start_url` are then the whole origin, which is the simplest thing that
+cannot silently narrow itself. GitHub Pages would also have worked: the bundle
+uses only relative paths and registers `./sw.js`.
+
+**No custom domain.** The deployment lives at `*.pages.dev`, and that origin is
+permanent rather than provisional. It matters because iOS ties home-screen
+installs and their storage to the origin, so moving hosts later would leave
+every enrolled student rendering the app with empty storage. Deciding this
+before the first enrolment is the whole reason it is written down here.
+
+The Pages URL is a single constant in `src/features/biometrics/qr/hosting.ts`
+(`AURA_QR_ORIGIN`) so it cannot drift between the kiosk build and the deployed
+PWA. See `DEPLOY.md`.
 
 ## 3. Files
 
+The plan originally sketched `scanner.js` and a monolithic `app.js`. The shipped
+bundle is split further than that, because the HMAC core is unit-tested against
+the RFC 6238 vectors under plain node and `BarcodeDetector` is unavailable on
+the devices that matter. The file list is authoritative in
+`scripts/vendor-deps.mjs` (generate it with `node scripts/vendor-deps.mjs`,
+verify it with `--check`).
+
 ```
 AuRA-QR/pwa/
-  index.html      shell, header, scanner view, response view, settings
-  app.js          HMAC core, storage, state machine
-  scanner.js      jsQR wrapper, camera lifecycle, permission UX
-  qr-render.js    QR generation
-  sw.js           service worker: precache → offline
-  manifest.json   add-to-homescreen
+  index.html          shell, header, scanner view, response view, settings
+  app.js              state machine + view wiring
+  storage.js          enrolment secret + state persistence
+  scanner.mjs         jsQR wrapper, camera lifecycle, permission UX
+  jsqr-adapter.mjs    jsQR import shim for the module build
+  payloads.js         aura://e | c | r encode + decode
+  hmac-core.js        HMAC-SHA1, pure JS reference implementation
+  hmac-webcrypto.js   SubtleCrypto path, parity-tested against hmac-core
+  qr-render.js        QR generation
+  sw.js               service worker: precache -> offline
+  manifest.json       add-to-homescreen
+  _headers            Cloudflare Pages cache + security headers
+  vendor/             jsQR + qrcode-generator, vendored from node_modules
+  selftest.html       on-device secure-context / camera check (NOT shipped)
+  vectors.js          RFC 6238 vectors for the self-test (NOT shipped)
 
 kikodector-master/src/features/biometrics/qr/
   qrFactorService.ts    secret generation/storage, nonce, HMAC verification
-  qrChallengeScreen.ts  the kiosk's outbound QR
-  qrResponseScreen.ts   the kiosk reading the phone's answer
-kikodector-master/src/services/db.ts   migration v7 — qr_secrets table
+  qrPayloads.ts         aura://e | c | r encode + decode, HMAC verify
+  hmacSha1.ts           HMAC-SHA1 + Base32, pure TS (kiosk side of the parity)
+  qrDecode.ts           kiosk-side decode of the phone's answer
+  QrCode.tsx            QR rendering for the kiosk display
+  hosting.ts            the deployed PWA origin - the single constant
+kikodector-master/src/screens/
+  QrCheckInScreen.tsx   kiosk check-in: show the challenge, read the answer
+  QrEnrollScreen.tsx    kiosk enrolment: issue a one-time secret
+kikodector-master/src/services/db.ts   migration v7 - qr_secrets table
 ```
 
-`SettingsScreen` already uses a staged pattern (`MenuStage` → `DeleteStage`,
-`DateStage`), so the two QR surfaces fit as new stages rather than new plumbing:
-one for **Download AuRA-QR** (generic, no secrets) and one for **Enrol student**
-(per-student, contains that secret).
+The plan originally named `qrChallengeScreen.ts` / `qrResponseScreen.ts`. They
+shipped as **one** screen, `QrCheckInScreen.tsx`: the two halves are not
+independent views but two halves of a single timed interaction (show a code,
+then read a code), and splitting them put the camera teardown between the two
+steps. Enrolment is separate because it is a different job — teacher-facing,
+once per phone, and it is the only surface that shows a secret.
+
+`SettingsScreen` uses the staged pattern (`MenuStage` -> `DeleteStage`,
+`DateStage`) so the QR surfaces fit as new stages rather than new plumbing:
+**Phone check-in** (enrol a student's phone) and **Open AuRA QR on a phone**
+(the PWA link, shown only when a real origin is configured).
 
 ## 4. Build order
 

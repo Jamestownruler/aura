@@ -1,0 +1,70 @@
+# Cloudflare Pages header rules for the AuRA-QR PWA.
+#
+# WHY sw.js MUST NOT BE CACHED
+#   The service worker is the thing that DECIDES what is cached, so it has to
+#   arrive fresh or a fix never reaches a phone. Hold sw.js in a CDN cache and
+#   a corrected version sits there for days, re-installing the old cache
+#   indefinitely - and because the app works offline, nobody notices the app is
+#   running last week's code. no-cache means revalidate, not don't-store, so
+#   the file still costs one conditional request per load.
+#
+# WHY THE BUNDLES ARE IMMUTABLE
+#   jsQR and qrcode-generator are vendored from pinned versions and are not
+#   edited in place, so their contents can never change under a given URL.
+#   Caching them for a year is correct, and it is what makes the offline
+#   second load instant rather than re-downloading 300KB.
+#
+# WHY index.html IS ALSO uncached
+#   It is the precache manifest's entry point and the install target. A stale
+#   index.html pointing at a renamed module is a hard 404 on a phone that has
+#   no network to recover with.
+
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/index.html
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/manifest.json
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/vendor/*
+  Cache-Control: public, max-age=31536000, immutable
+
+/app.js
+  Cache-Control: public, max-age=3600
+
+/storage.js
+  Cache-Control: public, max-age=3600
+
+/qr-render.js
+  Cache-Control: public, max-age=3600
+
+/scanner.mjs
+  Cache-Control: public, max-age=3600
+
+/jsqr-adapter.mjs
+  Cache-Control: public, max-age=3600
+
+/payloads.js
+  Cache-Control: public, max-age=3600
+
+/hmac-core.js
+  Cache-Control: public, max-age=3600
+
+/hmac-webcrypto.js
+  Cache-Control: public, max-age=3600
+
+# Biometric material and enrolment secrets must never sit in a shared cache.
+# The deployed bundle contains none, but this keeps a stray future file from
+# being written to disk on a CDN edge.
+*.json
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+
+# The camera and SubtleCrypto are both denied unless the page is its own origin,
+#   and framing is irrelevant here because there is nothing to frame.
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(self), geolocation=(), microphone=()

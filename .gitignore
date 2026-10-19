@@ -4,6 +4,13 @@ session1/
 session2/
 kikodector-master/palm-data-new/
 kikodector-master/backups/
+# Periocular: source photos and derived eye crops are biometric templates.
+# kaggle-ocular/ is derived from them and is uploaded to Kaggle by hand, so it
+# must never end up in history either.
+PeriocularImages_10-Betelgeuse/
+10-Betelgeuse-Faceimages/
+kaggle-ocular/
+kaggle-ocular.zip
 # (kikodector-master/.gitignore additionally excludes necessery/, Face-Images/,
 #  roster csvs, localStudents.ts, embeddings — keep that posture absolute.)
 

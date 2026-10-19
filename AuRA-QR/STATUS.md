@@ -52,10 +52,32 @@ Decisions already made and to be honoured:
 | --- | --- | --- |
 | 6a | `qr_secrets` table, `DB_VERSION = 7` — **same commit** | `src/services/db.ts` |
 | 6b | `hmacSha1.ts` port + parity + audit coverage | `src/features/biometrics/qr/` |
-| 6c | QR generation: enrolment (with secret) and challenge | `qrChallengeScreen.ts` |
+| 6c | QR generation: enrolment (with secret) and challenge | `qrFactorService.ts` |
 | 6d | QR scanning: jsQR over YUV, throttled | new detector branch |
 | 6e | Wiring: two `SettingsScreen` stages, QR entry in `BiometricChoiceScreen` | `src/screens/` |
 | 6f | `QR 1:1:` logcat evidence | `CaptureScreen.tsx` |
+
+**6e is landed.** The QR factor is reachable two ways on the kiosk: Settings →
+Phone check-in → `QrEnrollScreen` (one scan per phone, in person) and
+Home → pick learner → Phone check-in → `QrCheckInScreen`. A QR answer now lands
+on the same accept/reject path as face and palm via `commitCheckIn`, so the
+save, dedupe, late marking and spoken result cannot drift between the three.
+
+Two things that wiring forced, and that are easy to undo by accident:
+
+- `CheckIn`/`AttendanceRecord.method` widened to `'face' | 'palm' | 'qr'`.
+  `Biometric` stayed narrow on purpose: it means "a template that can be
+  matched", and widening it would drag every `biometric === 'face'` threshold
+  branch with it. `storageService.rowToRecord` maps the column explicitly — it
+  used to fold anything that was not `'palm'` into `'face'`, which would have
+  silently relabelled QR check-ins as FACE on the next read.
+- `SuccessScreen`/`ErrorScreen` take `CheckInMethod`, so they name the method
+  that actually ran. `ErrorScreen` gained an optional `message`: a QR reject
+  has a reason worth saying ("that code is for another student"), a face or
+  palm reject does not.
+
+**6f remains open** — the `QR 1:1:` lines are written but no device has produced
+any.
 
 ### Notes for whoever picks this up
 
