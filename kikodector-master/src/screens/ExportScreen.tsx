@@ -1,5 +1,6 @@
 import { BackButton } from '@/components/ui/BackButton';
 import { Glass } from '@/components/ui/Glass';
+import { ResearchSyncCard } from '@/components/ResearchSyncCard';
 import { excelService } from '@/services/excelService';
 import { enrollmentService } from '@/services/enrollmentService';
 import { storageService } from '@/services/storageService';
@@ -320,6 +321,11 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
             </Pressable>
           </View>
         </Glass>
+
+        {/* The network transport for the same outbox: records go to the study
+            server without a USB cable. The file path above stays as the
+            durable, offline-safe fallback. */}
+        <ResearchSyncCard onSent={refreshPending} />
 
         <Pressable
           onPress={() => handleExport('bluetooth')}

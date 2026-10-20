@@ -1,0 +1,26 @@
+{
+  // AuRA QR — Cloudflare Pages configuration.
+  //
+  // This file is committed, so it must never contain a secret. The write and
+  // read tokens are set with `wrangler pages secret put`, which stores them
+  // encrypted on the account and injects them as `env` bindings at runtime.
+  //
+  // The site is one Pages project with two halves:
+  //   /            the student PWA (static files from the build output dir)
+  //   /api/push    the kiosk's sync receiver      (functions/api/push.js)
+  //   /api/records the research read side         (functions/api/records.js)
+  //
+  // Same origin on purpose: the kiosk posts to aura-qr.pages.dev, so there is
+  // no second host to configure and no CORS preflight in the check-in path.
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "aura-qr",
+  "compatibility_date": "2026-10-01",
+  "pages_build_output_dir": "dist-deploy",
+  "d1_databases": [
+    {
+      "binding": "AURA_DB",
+      "database_name": "aura-sync",
+      "database_id": "b710f987-db23-4c4b-9bc7-ce05e6f67d17"
+    }
+  ]
+}

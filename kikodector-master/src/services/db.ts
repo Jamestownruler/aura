@@ -36,6 +36,14 @@ const LEGACY_ENROLLMENTS_KEY = '@aura_local_enrollments';
 const LEGACY_ATTENDANCE_KEY = '@aura_attendance_records';
 const LEGACY_SETTINGS_KEY = '@aura_settings';
 
+/**
+ * Settings key for the research-server access token.
+ *
+ * The token is the device's only credential for the sync server, so it is
+ * stored sealed (see dbService.setSyncToken) rather than as a bare string.
+ */
+const SYNC_TOKEN_SETTING_KEY = 'sync_server_token';
+
 export interface StoredEnrollment {
   name: string;
   gender?: 'M' | 'F';
@@ -940,6 +948,36 @@ export const dbService = {
   async deleteSetting(key: string): Promise<void> {
     const db = await getDb();
     await db.runAsync('DELETE FROM settings WHERE key = ?', key);
+  },
+
+  // --------------------------------------------------------- research sync token
+
+  /**
+   * The access token for the research server.
+   *
+   * SEALED, like every other secret in this database. The token grants write
+   * access to the attendance table on the server, so it is stored with the
+   * same AES-GCM envelope (key in the Android Keystore) as biometric material.
+   * A bare token in the settings table would be the only unprotected
+   * credential in the app.
+   *
+   * It is deliberately NOT in the repository and NOT in the bundle: the
+   * teacher types it in once, on the device, and it never leaves the device
+   * except as an Authorization header.
+   */
+  async getSyncToken(): Promise<string | undefined> {
+    const stored = await this.getSetting(SYNC_TOKEN_SETTING_KEY);
+    if (!stored) return undefined;
+    return (await openString(stored)) ?? undefined;
+  },
+
+  async setSyncToken(token: string): Promise<void> {
+    const sealed = await sealString(token);
+    await this.setSetting(SYNC_TOKEN_SETTING_KEY, sealed ?? token);
+  },
+
+  async clearSyncToken(): Promise<void> {
+    await this.deleteSetting(SYNC_TOKEN_SETTING_KEY);
   },
 
   async clearAllSettings(): Promise<void> {

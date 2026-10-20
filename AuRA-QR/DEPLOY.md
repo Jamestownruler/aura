@@ -3,6 +3,10 @@
 The student's phone app. The kiosk (the Expo app in `kikodector-master/`) shows
 a challenge QR; this app answers it.
 
+The same Pages project also hosts the **research sync receiver** — the two
+routes the kiosk posts attendance records to. One project, one origin, one
+deploy.
+
 ## What gets deployed
 
 Only `pwa/` from this repo, and only a subset of it. The deployed bundle must
@@ -21,6 +25,53 @@ vendor/jsQR.esm.js  vendor/qrcode-generator.esm.js
 
 Everything else in `pwa/` is test-only and is not shipped: `selftest.html`,
 `vectors.js`, and the `*.test.js` files.
+
+## The two API routes
+
+`functions/api/` is compiled into the deployment as Pages Functions. They sit
+on the same origin as the PWA, so the kiosk posts to `aura-qr.pages.dev` with
+no second host and no CORS preflight.
+
+| Route | Auth | Purpose |
+| --- | --- | --- |
+| `POST /api/push` | `AURA_WRITE_TOKEN` | The kiosk pushes its `aura-sync-v1` bundle |
+| `GET /api/records` | `AURA_READ_TOKEN` | The researcher reads the data back |
+
+Two tokens, deliberately: the **device** only ever holds the write token, so a
+lost or borrowed device can add check-ins but cannot read the class's history.
+The read token never leaves the researcher's machine.
+
+Neither token is in the repository. Set them with:
+
+```bash
+npx wrangler pages secret put AURA_WRITE_TOKEN --project-name=aura-qr
+npx wrangler pages secret put AURA_READ_TOKEN  --project-name=aura-qr
+```
+
+The write token is typed into the kiosk once and stored sealed in the device
+vault. The read token is used with `curl` to pull the CSV:
+
+```bash
+curl -H "Authorization: Bearer $READ_TOKEN" \
+  "https://aura-qr.pages.dev/api/records?format=csv&from=2026-10-01"
+```
+
+Query parameters: `format=csv|json`, `from=YYYY-MM-DD`, `to=YYYY-MM-DD`,
+`section=am|pm`, `table=attendance|students|classes|pushes`.
+
+### The D1 database
+
+`scripts/d1-schema.sql` creates four tables — `attendance`, `students`,
+`classes`, `pushes`. There is no column anywhere for biometric material, and
+none should ever be added: face templates, palm ridges and QR secrets do not
+leave the device, and the receiver has nowhere to put them.
+
+```bash
+npx wrangler d1 execute aura-sync --file=scripts/d1-schema.sql --remote
+```
+
+The receiver is append-only and additive. There is no DELETE route — rows are
+removed deliberately, by hand.
 
 ## Deploying
 

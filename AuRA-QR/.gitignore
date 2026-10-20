@@ -3,6 +3,11 @@
 # and works offline behind GitHub Pages. node_modules is only for the tests.
 node_modules/
 
+# The deploy folder is BUILD OUTPUT, not source: `node scripts/build-deploy.mjs`
+# assembles it from pwa/ and `wrangler pages deploy` uploads it. It is derived,
+# so it is never committed. wrangler.jsonc points pages_build_output_dir here.
+dist-deploy/
+
 # Vendor output IS committed (pwa/vendor/jsQR.cjs, pwa/jsqr-adapter.mjs) so a
 # fresh clone builds without running npm install. `npm run vendor:check`
 # verifies it still matches node_modules; run it after bumping jsqr.
