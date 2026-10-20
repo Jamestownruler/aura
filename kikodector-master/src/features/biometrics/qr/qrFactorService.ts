@@ -68,6 +68,13 @@ export const qrFactorService = {
     }
     const secret = generateSecret();
     await dbService.setQrSecret(lrn, secret);
+
+    // The PIN factor rides on this secret, so its state goes with it: the
+    // replay counter is meaningless against a new key, and a student who was
+    // locked out has just been re-enrolled — leaving them locked out would
+    // be a lockout with no way out.
+    await dbService.deletePinState(lrn);
+
     return {
       lrn,
       name: input.name,

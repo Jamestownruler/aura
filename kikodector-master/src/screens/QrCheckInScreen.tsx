@@ -283,6 +283,7 @@ export function QrCheckInScreen({ student, onBack, onResult }: QrCheckInScreenPr
           <Text style={styles.panelTitle}>No QR factor for {firstName}</Text>
           <Text style={styles.panelText}>
             This student has not been enrolled for QR yet. Enrol them first, or use face or palm.
+            The PIN factor needs the same enrolment, so it is unavailable too.
           </Text>
         </View>
       </SafeAreaView>

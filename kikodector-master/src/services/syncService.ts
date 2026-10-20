@@ -251,7 +251,11 @@ export async function applyBundle(raw: unknown): Promise<ApplyResult> {
           timestamp,
           typeof a.time === 'string' ? a.time : '',
           a.status === 'LATE' ? 'LATE' : 'ON TIME',
-          a.method === 'palm' ? 'palm' : 'face',
+          // The method is carried through, not collapsed. Collapsing it to
+          // face/palm would mean a 'qr' or 'pin' check-in left the device
+          // labelled as a face check-in — in the merged rows, and therefore in
+          // the research data, with nothing to notice.
+          a.method === 'palm' || a.method === 'qr' || a.method === 'pin' ? a.method : 'face',
           typeof a.confidence === 'number' ? a.confidence : 0,
           a.verified ? 1 : 0,
           typeof a.section === 'string' ? a.section : null,

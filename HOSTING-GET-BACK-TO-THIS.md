@@ -85,7 +85,11 @@ when, which factor, and the score.
 > silently — the app still renders, just "not enrolled". Installed to the home
 > screen it is exempt. If a student ever says "it forgot my code", this is why.
 
-### 2. Check in
+### 2. Check in — two ways
+
+The phone and the kiosk share **one key**. The student can prove it either way.
+
+**A. Scan (the QR factor)**
 
 1. Kiosk → Home → pick the student → **Phone check-in**
 2. Kiosk shows a code ("Step 1 of 2 — show your code") → student phone taps
@@ -93,6 +97,38 @@ when, which factor, and the score.
 3. Phone shows an answer code → turn the phone around, point it back at the
    kiosk's camera, and tap **Read my answer** on the kiosk
 4. Kiosk confirms the student
+
+**B. Type (the PIN factor)** — for when the camera cannot read the screen
+
+1. Kiosk → Home → pick the student → **PIN check-in**
+2. The phone shows a **4-digit number** with a countdown ("Or type this number
+   at the kiosk"). It changes every 60 seconds and is good for **one use**.
+3. The student types it on the kiosk's keypad
+4. Kiosk confirms the student
+
+> The phone shows the number automatically once it is enrolled. If the student
+> has more than one enrolment on the phone, they tap their own name first to
+> select — the number is per-student.
+
+**If a code is refused:** a number typed twice is refused (one use only), and
+after five wrong tries the kiosk locks that student out for a minute, then two,
+then four. That is deliberate: 10,000 possible numbers is nothing to a machine.
+
+### 3. What the kiosk app needs
+
+The kiosk is an Expo app, and the QR factor reads camera frames through
+VisionCamera, so it needs a **development build** — Expo Go will not run it.
+
+```bash
+cd kikodector-master
+npx expo run:android     # or run:ios, with the phone plugged in
+```
+
+`eas:build:dev` in `package.json` is the over-the-air alternative when a USB
+cable is not an option.
+
+The four factors are Face, Palm, Phone (scan) and PIN (type). All four land on
+the same save path, so the attendance record says which one was used.
 
 ### If it fails
 

@@ -206,7 +206,7 @@ function MenuStage({ settings, onChangePin, onEnrolPhones, onDeleteStudent, onDe
             </View>
             <View style={styles.menuCopy}>
               <Text style={styles.menuTitle}>Phone check-in</Text>
-              <Text style={styles.menuSubtitle}>Set up a student&apos;s phone as a second way to check in</Text>
+              <Text style={styles.menuSubtitle}>Set up a student&apos;s phone — gives them the QR code and the typed number</Text>
             </View>
           </View>
         </Tactile>

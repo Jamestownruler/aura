@@ -156,8 +156,8 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
       <View style={styles.intro}>
         <Text style={styles.headline}>Set up a student&apos;s phone.</Text>
         <Text style={styles.subtitle}>
-          One scan per phone, done in person. Face and palm keep working. This is the second way in, for students whose
-          face or palm will not scan.
+          One scan per phone, done in person. Face and palm keep working. This one enrolment gives the student TWO
+          ways in: the QR code the kiosk scans, and the 4-digit number they type when a camera cannot read a screen.
         </Text>
       </View>
 

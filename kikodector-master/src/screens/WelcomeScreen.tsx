@@ -12,8 +12,8 @@ import { haptic } from '../utils/haptics';
 const FEATURES = [
   {
     icon: Shield,
-    title: 'Your face or palm is your ID',
-    desc: 'Check in with a look or a hand scan.',
+    title: 'Four ways to prove it',
+    desc: 'Face, palm, your phone, or a number from your phone.',
   },
   {
     icon: Users,
@@ -61,8 +61,8 @@ function WelcomeScreenBase({
             <Fingerprint size={48} color={colors.primary} strokeWidth={1.5} />
           </View>
           <Text style={styles.title}>AuRA</Text>
-          <Text style={styles.subtitle}>Face or palm check-in for your DepEd class.</Text>
-          <Text style={styles.steps}>Pick your class, find your name, scan.</Text>
+          <Text style={styles.subtitle}>Check-in for your DepEd class, four ways.</Text>
+          <Text style={styles.steps}>Pick your class, find your name, check in.</Text>
         </View>
 
         <View style={styles.features}>

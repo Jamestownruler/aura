@@ -181,7 +181,7 @@ function BiometricButton({ late, selected, onPress }: { late: boolean; selected:
       disabled={!selected}
       onPress={onPress}
       style={[styles.actionPress, !selected && styles.disabled]}
-      accessibilityLabel="Continue to biometric check-in"
+      accessibilityLabel="Continue to check-in - choose face, palm, phone or PIN"
       accessibilityRole="button"
       accessibilityState={{ disabled: !selected }}
     >
@@ -190,8 +190,8 @@ function BiometricButton({ late, selected, onPress }: { late: boolean; selected:
           <Fingerprint size={23} color="#FFFFFF" strokeWidth={1.75}/>
         </View>
         <View style={styles.actionCopy}>
-          <Text style={styles.actionTitle}>Select biometric</Text>
-          <Text style={styles.actionSubtitle}>Check in with face or palm</Text>
+          <Text style={styles.actionTitle}>Choose how to check in</Text>
+          <Text style={styles.actionSubtitle}>Face, palm, phone or PIN</Text>
         </View>
         <Sparkles size={19} color="#FFFFFF" strokeWidth={1.75}/>
       </View>

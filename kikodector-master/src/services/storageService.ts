@@ -51,16 +51,22 @@ export function dedupeByStudentLRN<T extends { lrn?: string; id?: string; timest
   return [...latest.values()];
 }
 
-/**
- * The column is free TEXT, so an unrecognised value must NOT be folded into
- * 'face': a QR check-in read back as FACE would be a silent lie in the export
- * and on the summary screen. Unknown -> 'face' is the old behaviour and is
- * wrong now that 'qr' exists, so each known value is matched and anything else
- * is kept as-is for the export to surface.
- */
+  /**
+   * The column is free TEXT, so an unrecognised value must NOT be folded into
+   * 'face': a QR check-in read back as FACE would be a silent lie in the export
+   * and on the summary screen. Every known value is matched by name, and
+   * anything genuinely unknown still falls back to 'face' — the one value
+   * every pre-QR record means, and the only one the type allows.
+   */
 function toMethod(raw: string): AttendanceRecord['method'] {
   const value = raw.toLowerCase();
-  if (value === 'palm' || value === 'qr') return value;
+  // Every method is named explicitly. The fallback used to be 'face' for
+  // anything unrecognised, which meant a 'pin' check-in was written to the
+  // attendance record AS A FACE CHECK-IN — silently wrong, in the data the
+  // research is built on, with nothing to notice it. An unknown method is
+  // now 'face' only because that is the one every old record means; 'pin' is
+  // a real method and must survive the round trip.
+  if (value === 'palm' || value === 'qr' || value === 'pin') return value;
   return 'face';
 }
 
