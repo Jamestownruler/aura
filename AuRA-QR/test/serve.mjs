@@ -33,9 +33,13 @@ const TYPES = {
 
 const server = createServer(async (req, res) => {
   const started = Date.now();
+  // Declared out here, not inside the try: the log line in the finally block
+  // needs it, and a `let` inside the try is not in scope there. Getting that
+  // wrong killed the server on its first request.
+  let path = req.url ?? '/';
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
-    let path = decodeURIComponent(url.pathname);
+    path = decodeURIComponent(url.pathname);
     if (path === '/') path = '/test/stand-in.html';
 
     // Only these two trees are reachable. normalize() collapses ".." before the

@@ -248,10 +248,17 @@ function render(snap) {
 
 function drawHeader(snap) {
   const cur = snap.current;
-  $('enrolBadge').textContent = cur ? 'Enrolled' : 'Not enrolled';
-  $('enrolBadge').className = 'badge' + (cur ? '' : ' not');
-  $('whoName').textContent = cur ? cur.name : '—';
-  $('whoMeta').textContent = cur ? `LRN ${cur.lrn} · ${cur.section}` : '';
+  // The badge describes the PHONE's state, not the selection's: a phone with
+  // an enrolment on it is enrolled, even in the moment before the student
+  // has picked which of several enrolments they are. Tying it to the
+  // selection is what made a relaunch read as a de-enrolment.
+  const enrolled = snap.enrolments.length > 0;
+  $('enrolBadge').textContent = enrolled ? 'Enrolled' : 'Not enrolled';
+  $('enrolBadge').className = 'badge' + (enrolled ? '' : ' not');
+  $('whoName').textContent = cur ? cur.name : (enrolled ? 'Pick your name' : '—');
+  $('whoMeta').textContent = cur
+    ? `LRN ${cur.lrn} · ${cur.section}`
+    : (enrolled ? `${snap.enrolments.length} on this phone` : '');
 }
 
 function drawStudentList(snap) {

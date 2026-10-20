@@ -112,12 +112,35 @@ export function createApp({ store, challengeResponse = challengeResponseWeb, onC
    * UNENROLLED means "no student selected", which covers both an empty store
    * and a selection that has been removed -- the header reads "Not enrolled"
    * either way, which is what the plan asks for.
+   *
+   * THE SELECTION IS RESTORED, AND IT HAS TO BE
+   *   The enrolment lives in storage. WHICH STUDENT this phone is checking in
+   *   as lives in memory. Before this, a relaunch left `current` null, so
+   *   refresh() put the app back into the Not-enrolled state even though the
+   *   enrolment was sitting in localStorage the whole time -- and a student
+   *   who swiped the app away and came back was told they had been
+   *   de-enrolled. Nothing had been lost. The app had just not looked.
+   *
+   *   So: one enrolment on the phone means the answer is obvious, and it is
+   *   selected. Several enrolments means the student has to pick, and no
+   *   selection is made for them -- guessing here would sign a check-in as
+   *   the wrong person.
    */
   function refresh() {
     if (current && !store.has(current.lrn)) current = null;
-    if (!current) {
+
+    const enrolments = store.list();
+    if (!current && enrolments.length === 1) {
+      // store.list() returns LRNs; the RECORD is what `current` has to be,
+      // because the header reads current.name and current.section off it.
+      current = store.get(enrolments[0]) ?? null;
+      result = null;
+      lastError = null;
+    }
+
+    if (!current && enrolments.length === 0) {
       setState(AppState.UNENROLLED);
-    } else if (state === AppState.UNENROLLED) {
+    } else {
       setState(AppState.ENROLLED);
     }
     emit();

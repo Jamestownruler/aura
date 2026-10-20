@@ -130,6 +130,30 @@ try {
     })()`),
     await phone.eval(`document.getElementById('responseText').textContent.slice(0, 34)`));
 
+  // --- the relaunch that used to look like a de-enrolment ------------------
+  //
+  // Force-closing the app and opening it again must NOT tell the student they
+  // have been de-enrolled. The enrolment is in localStorage; the SELECTION of
+  // which student this phone is was in memory, and it was never restored, so a
+  // relaunch dropped back to "Not enrolled" with the enrolment still sitting
+  // there. This is the check that it cannot come back.
+  //
+  // It goes last in this section on purpose: the reload replaces the page, so
+  // anything after it would be asserting against a fresh, empty screen.
+  await phone.goto(`${origin}/pwa/index.html`, { timeoutMs: 30000 });
+  await waitFor(phone, 'window.__auraReady === true', { label: 'relaunch' });
+
+  check('after a relaunch the enrolment is still there',
+    await phone.eval(`window.localStorage.getItem('aura.qr.v1.enrolment.999999999999') !== null`));
+
+  check('after a relaunch the phone is still enrolled',
+    await phone.eval(`window.__auraApp.state === 'enrolled'`),
+    await phone.eval(`document.getElementById('enrolBadge').textContent`));
+
+  check('after a relaunch the student\'s name is back',
+    await phone.eval(`document.getElementById('whoName').textContent === 'Test, Dummy'`),
+    await phone.eval(`document.getElementById('whoName').textContent`));
+
   // --- the verifier: the loop closes --------------------------------------
   await dev.eval(`(() => {
     document.getElementById('answer').value = ${JSON.stringify(response)};
