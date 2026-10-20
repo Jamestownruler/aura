@@ -79,6 +79,13 @@
            padding: 18px 20px; max-width: 420px; width: 100%; }
   .big { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
   .reason { color: var(--warn); font-size: 14px; margin: 10px 0 0; }
+  /* The answer code as text. Small and quiet - it is a fallback for a QR the
+     kiosk cannot read, not the primary path. */
+  .code {
+    color: var(--muted); font-size: 11px; line-height: 15px; margin: 12px 0 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    word-break: break-all; user-select: all; -webkit-user-select: all;
+  }
   .badge { display: inline-block; padding: 4px 10px; border-radius: 999px;
            font-size: 12px; border: 1px solid var(--line); color: var(--muted); }
   .badge.not { border-color: #4a3a1c; color: var(--warn); }
@@ -157,6 +164,16 @@
     <div class="panel" id="resultText">
       <p class="big" id="resultTitle">—</p>
       <p class="reason" id="resultReason"></p>
+      <!--
+        The answer code as text, under the QR.
+
+        The QR is the normal path. This exists because a QR that the kiosk's
+        camera cannot read is a dead end otherwise: with the code in writing,
+        the code can be read out and typed, or copied into a test harness.
+        It also makes the dev loop verifiable without a camera on the other
+        side - see test/dummy-qrs.html.
+      -->
+      <p class="code" id="responseText" hidden></p>
     </div>
     <canvas id="response" hidden></canvas>
     <button id="btn-done" class="primary">Done</button>
@@ -256,18 +273,24 @@ function drawStudentList(snap) {
 }
 
 function drawResult(snap) {
-  const ok = snap.result === ResultKind.OK;
-  $('resultText').hidden = false;
-  $('response').hidden = !ok;
-  $('resultTitle').textContent = ok ? 'Show this to the tablet' : 'Could not check in';
-  $('resultReason').textContent = snap.lastError ?? '';
-  $('resultReason').style.color = ok ? 'var(--muted)' : 'var(--warn)';
+    const ok = snap.result === ResultKind.OK;
+    $('resultText').hidden = false;
+    $('response').hidden = !ok;
+    $('responseText').hidden = !ok || !snap.responsePayload;
+    $('resultTitle').textContent = ok ? 'Show this to the tablet' : 'Could not check in';
+    $('resultReason').textContent = snap.lastError ?? '';
+    $('resultReason').style.color = ok ? 'var(--muted)' : 'var(--warn)';
 
-  if (ok && snap.responsePayload) {
-    renderToCanvas($('response'), snap.responsePayload, { ecc: 'M' });
-    $('scannerHint').textContent = '';
+    if (ok && snap.responsePayload) {
+      renderToCanvas($('response'), snap.responsePayload, { ecc: 'M' });
+      // The code in writing, so a QR the kiosk's camera cannot read is still
+      // a code the student can read out.
+      $('responseText').textContent = snap.responsePayload;
+      $('scannerHint').textContent = '';
+    } else {
+      $('responseText').textContent = '';
+    }
   }
-}
 
 // --- scanner --------------------------------------------------------------
 

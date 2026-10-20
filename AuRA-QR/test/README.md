@@ -23,6 +23,46 @@ the phone half.
 |---|---|---|
 | `flow.mjs` | Runs the whole protocol — enrol, challenge, answer, verify, plus the replay/wrong-learner/wrong-secret rejections. No camera. | No |
 | `stand-in.html` | Plays the phone half: paste a challenge, get a scannable answer QR on screen. | No |
+| `dummy-qrs.html` | The **dev page**: mints a dummy enrolment code and a daily challenge code as scannable QRs, and verifies the answer you paste back. Closes the whole loop with one phone. | No (a phone to scan with) |
+
+## 3. Test the phone half on real glass (no app build)
+
+This is the one to reach for when the Expo app is not worth building yet.
+
+```bash
+node AuRA-QR/test/serve.mjs
+```
+
+Open **http://localhost:8099/test/dummy-qrs.html** on the laptop, and open
+**https://aura-qr.pages.dev** on the phone (the deployed one — the phone needs
+HTTPS for the HMAC).
+
+1. On the laptop, the page shows a **dummy enrolment code**. Scan it on the
+   phone. The phone should switch to *Enrolled* and show "Test, Dummy".
+2. Scan the **daily challenge code** on the phone. The phone should show an
+   answer code.
+3. On the phone, the answer code is shown **as text** under the QR — copy it.
+4. Paste it into the third box on the laptop page and press **Verify**.
+
+**ACCEPT** means the phone's camera, decoder, HMAC and encoder all worked on
+real hardware. **REJECT** means one of them did not.
+
+A wrong answer pasted in deliberately must also say REJECT, and the e2e suite
+checks that.
+
+### The honest catch
+
+This page is **not the kiosk**. It mints a throwaway secret, so the real kiosk
+will reject an answer produced here — that rejection is correct, not a bug: it
+is the check that the kiosk only accepts the phone it enrolled.
+
+For a true ACCEPT from the real kiosk, enrol the phone from the kiosk's own
+Settings → Phone check-in screen.
+
+### Why localhost, not file://
+
+`crypto.subtle` needs a secure context. `http://localhost` counts as one;
+`file://` does not, and the page's verifier would fail on every answer.
 
 ## 1. Prove the protocol (seconds, no hardware)
 
@@ -55,7 +95,6 @@ check-in use Home -> pick learner -> Phone check-in):
 2. Paste it into the stand-in page and press **Make answer**.
 3. Turn the kiosk to your laptop screen. It scans the answer.
 4. Kiosk accepts and checks the student in.
-
 ### The honest catch
 
 The stand-in mints a **throwaway secret**. So the kiosk will read the code,
