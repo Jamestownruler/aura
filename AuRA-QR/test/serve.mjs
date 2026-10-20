@@ -32,6 +32,7 @@ const TYPES = {
 };
 
 const server = createServer(async (req, res) => {
+  const started = Date.now();
   try {
     const url = new URL(req.url, `http://${req.headers.host}`);
     let path = decodeURIComponent(url.pathname);
@@ -63,6 +64,11 @@ const server = createServer(async (req, res) => {
     const code = error.code === 'ENOENT' ? 404 : 500;
     res.writeHead(code, { 'content-type': 'text/plain' });
     res.end(code === 404 ? 'Not found' : 'Server error');
+  } finally {
+    // One line per request, so a test in progress can be watched rather than
+    // guessed at. A 404 here is the interesting one: it means the browser
+    // asked for something the page imports, and the page is now broken.
+    console.log(`${String(res.statusCode).padEnd(3)} ${req.method} ${path}  ${Date.now() - started}ms`);
   }
 });
 

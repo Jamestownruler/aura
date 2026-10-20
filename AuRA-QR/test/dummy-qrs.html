@@ -92,6 +92,12 @@
   .verdict { font-weight: 700; margin-top: 10px; }
   .verdict.ok { color: var(--ok); }
   .verdict.bad { color: var(--bad); }
+  .scanbox { position: relative; }
+  .scanbox video {
+    width: 100%; max-width: 340px; border-radius: 12px; background: #000;
+    display: block; margin-bottom: 8px;
+  }
+  #scanStart { margin-bottom: 10px; }
   .note {
     background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--warn);
     border-radius: 12px; padding: 12px 14px; margin-top: 18px; max-width: 856px;
@@ -131,9 +137,14 @@
   <div class="card">
     <h2><span class="num">3.</span> Verify the phone's answer</h2>
     <p class="hint">
-      Copy the answer code from the phone (the small grey line under its QR)
-      and paste it here.
+      Either point this laptop's camera at the phone's answer, or copy the code
+      from the phone (the small grey line under its QR) and paste it below.
     </p>
+    <div class="scanbox" id="scanbox" hidden>
+      <video id="preview" playsinline muted></video>
+      <div class="hint" id="scanHint">Point the camera at the answer on the phone.</div>
+    </div>
+    <p><button id="scanStart">Scan with camera</button></p>
     <textarea id="answer" placeholder="aura://r?v=1&amp;lrn=..." spellcheck="false"></textarea>
     <button id="verify">Verify</button>
     <div class="verdict" id="verdict"></div>
@@ -157,6 +168,7 @@ import {
   challengeResponseWeb,
 } from '../pwa/hmac-webcrypto.js';
 import { buildQrMatrix } from '../pwa/qr-render.js';
+import { createScanner, ScannerState } from '../pwa/scanner.mjs';
 
 const DUMMY_LRN = '999999999999';
 const DUMMY_NAME = 'Test, Dummy';
@@ -164,6 +176,27 @@ const SECTION = 'am';
 
 let secret = '';
 let nonce = '';
+
+/**
+ * The codes live in the URL fragment, so a reload keeps the SAME secret.
+ *
+ * That matters for the camera leg: the answer QR the phone produces has to
+ * verify against the secret the page is holding, and the page is reloaded
+ * between the two steps. A fragment is not sent to the server, and this is a
+ * throwaway dev secret, so it costs nothing to put it there.
+ */
+function readFragment() {
+  const raw = location.hash.replace(/^#/, '');
+  const params = new URLSearchParams(raw);
+  return { secret: params.get('secret') ?? '', nonce: params.get('nonce') ?? '' };
+}
+
+function writeFragment() {
+  const params = new URLSearchParams();
+  params.set('secret', secret);
+  params.set('nonce', nonce);
+  history.replaceState(null, '', `#${params.toString()}`);
+}
 
 /** The QR matrix rendered as inline SVG. */
 function toSvg(text) {
@@ -185,10 +218,17 @@ function toSvg(text) {
 }
 
 async function regenerate() {
-  // The phone's own generator, so the secret and nonce are the same kind of
-  // thing the phone would have produced.
-  secret = await generateSecretWeb(20);
-  nonce = await generateNonceWeb(16);
+  const fromFragment = readFragment();
+  if (fromFragment.secret && fromFragment.nonce) {
+    secret = fromFragment.secret;
+    nonce = fromFragment.nonce;
+  } else {
+    // The phone's own generator, so the secret and nonce are the same kind of
+    // thing the phone would have produced.
+    secret = await generateSecretWeb(20);
+    nonce = await generateNonceWeb(16);
+    writeFragment();
+  }
 
   const enrol = encodeEnrolment({
     lrn: DUMMY_LRN,
@@ -206,18 +246,82 @@ async function regenerate() {
   document.getElementById('verdict').textContent = '';
   document.getElementById('verdict').className = 'verdict';
   document.getElementById('answer').value = '';
+
+  // For the e2e, which needs to know the secret to compute the answer the
+  // phone will produce. A throwaway dev secret, in a dev page, on localhost.
+  window.__auraDev = { lrn: DUMMY_LRN, secret, nonce, enrol, challenge };
 }
 
 document.getElementById('regen').addEventListener('click', () => {
+  // A new set of codes: drop the fragment so the next regenerate mints fresh.
+  history.replaceState(null, '', location.pathname);
   void regenerate();
 });
 
-document.getElementById('verify').addEventListener('click', async () => {
+document.getElementById('verify').addEventListener('click', () => {
+  void verifyAnswer(document.getElementById('answer').value);
+});
+
+/**
+ * The camera path — the part the real kiosk actually does.
+ *
+ * The kiosk SHOWS a challenge and READS an answer, so the dev page has to be
+ * able to read one too, or the test only covers half of the round trip. This
+ * uses the PWA's own scanner module, so the code that reads a real QR off a
+ * real screen is the same code the phone app runs.
+ */
+let scanner = null;
+
+document.getElementById('scanStart').addEventListener('click', () => {
+  if (scanner) {
+    scanner.stop();
+    scanner = null;
+    document.getElementById('scanbox').hidden = true;
+    document.getElementById('scanStart').textContent = 'Scan with camera';
+    return;
+  }
+
+  const box = document.getElementById('scanbox');
+  const video = document.getElementById('preview');
+  const hint = document.getElementById('scanHint');
+  box.hidden = false;
+  document.getElementById('scanStart').textContent = 'Stop camera';
+
+  const canvas = document.createElement('canvas');
+  scanner = createScanner({
+    video,
+    ctx: canvas.getContext('2d', { willReadFrequently: true }),
+    getUserMedia: (c) => navigator.mediaDevices.getUserMedia(c),
+    requestAnimationFrame: window.requestAnimationFrame.bind(window),
+    now: () => performance.now(),
+    initialHash: window.location.hash,
+  })
+    .onResult((text) => {
+      document.getElementById('answer').value = text;
+      hint.textContent = 'Read it. Checking…';
+      void verifyAnswer(text);
+    })
+    .onStateChange((state, detail) => {
+      if (state === ScannerState.SCANNING) {
+        hint.textContent = 'Point the camera at the answer on the phone.';
+      } else if (state === ScannerState.DENIED) {
+        hint.textContent = 'Camera permission was refused. Paste the code instead.';
+      } else if (state === ScannerState.UNAVAILABLE) {
+        hint.textContent = 'No camera available. Paste the code instead.';
+      } else if (state === ScannerState.STOPPED && detail?.error) {
+        hint.textContent = `Camera stopped: ${detail.error.message}`;
+      }
+    });
+
+  scanner.start();
+});
+
+async function verifyAnswer(raw) {
   const verdict = document.getElementById('verdict');
-  const raw = document.getElementById('answer').value.trim();
+  const text = String(raw ?? '').trim();
   verdict.className = 'verdict';
 
-  if (!raw) {
+  if (!text) {
     verdict.classList.add('bad');
     verdict.textContent = 'Paste the phone\u2019s answer code first.';
     return;
@@ -225,7 +329,7 @@ document.getElementById('verify').addEventListener('click', async () => {
 
   let decoded;
   try {
-    decoded = decodePayload(raw);
+    decoded = decodePayload(text);
   } catch (error) {
     verdict.classList.add('bad');
     verdict.textContent = `Not an AuRA code: ${error.message}`;
@@ -250,14 +354,14 @@ document.getElementById('verify').addEventListener('click', async () => {
   if (expected === String(decoded.resp).toLowerCase()) {
     verdict.classList.add('ok');
     verdict.textContent =
-      'ACCEPT — the phone\u2019s answer verifies against the secret and this nonce.';
+      'ACCEPT \u2014 the phone\u2019s answer verifies against the secret and this nonce.';
   } else {
     verdict.classList.add('bad');
     verdict.textContent =
-      'REJECT — the answer does not match. Either it is for a different nonce, ' +
+      'REJECT \u2014 the answer does not match. Either it is for a different nonce, ' +
       'or the phone enrolled a different secret.';
   }
-});
+}
 
 await regenerate();
 </script>

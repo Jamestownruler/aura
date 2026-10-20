@@ -26,8 +26,11 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { launch } from './cdp.mjs';
+import { writeQrVideo } from './fake-camera.mjs';
+import { challengeResponse } from '../pwa/hmac-core.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -143,6 +146,49 @@ try {
   })()`);
   const badVerdict = await dev.eval(`document.getElementById('verdict').textContent`);
   check('the verifier REJECTS a wrong answer', badVerdict.startsWith('REJECT'), badVerdict);
+
+  // --- the camera leg: the answer QR read back off a real screen ---------
+  //
+  // The kiosk SHOWS a challenge and READS an answer. So far only the show
+  // half has been exercised. This leg is the read half: the answer the phone
+  // produced is rendered as a QR, presented to the dev page's camera as a
+  // fake webcam feed, and must come back out as an ACCEPT.
+  //
+  // The secret and nonce are carried in the URL fragment so the codes survive
+  // the reload into the second browser.
+  const devState = await dev.eval(`window.__auraDev`);
+  const expectedResponse = `aura://r?v=1&lrn=${devState.lrn}&resp=${challengeResponse(devState.secret, devState.nonce)}`;
+
+  const videoPath = join(tmpdir(), 'aura-dev-answer.y4m');
+  writeQrVideo(videoPath, expectedResponse, { hold: 60 });
+
+  const handle2 = await launch({ videoFile: videoPath });
+  try {
+    // newPage() with no URL, then goto() — the pattern app.e2e.mjs uses. The
+    // load event has to be caught by a listener that is already attached.
+    const dev2 = await handle2.cdp.newPage();
+    await dev2.goto(`${origin}/test/dummy-qrs.html#secret=${devState.secret}&nonce=${devState.nonce}`, { timeoutMs: 45000 });
+    await waitFor(dev2, `window.__auraDev !== undefined`, { label: 'dev page reload' });
+
+    check('the reloaded page kept the same secret',
+      await dev2.eval(`window.__auraDev.secret === ${JSON.stringify(devState.secret)}`));
+
+    // The camera is the kiosk's camera. Press the button and let it read.
+    await dev2.eval(`document.getElementById('scanStart').click()`);
+    await waitFor(dev2, `document.getElementById('verdict').textContent.length > 0`, {
+      label: 'the camera reading the answer',
+      timeoutMs: 40000,
+    });
+
+    const camVerdict = await dev2.eval(`document.getElementById('verdict').textContent`);
+    check('the camera reads the phone\u2019s answer QR and ACCEPTS it',
+      camVerdict.startsWith('ACCEPT'), camVerdict);
+
+    check('the answer was decoded off the camera, not typed',
+      await dev2.eval(`document.getElementById('answer').value.startsWith('aura://r?')`));
+  } finally {
+    if (handle2?.close) await handle2.close();
+  }
 } finally {
   if (handle?.close) await handle.close();
   server.close();
