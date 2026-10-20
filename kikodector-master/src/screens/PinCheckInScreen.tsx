@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { KeyRound } from 'lucide-react-native';
 import { BackButton } from '../components/ui/BackButton';
 import { Avatar } from '../components/ui/Avatar';
 import { PinPad } from '../components/ui/PinPad';
-import { Tactile } from '../components/ui/Tactile';
 import { pinFactorService } from '../features/biometrics/pin/pinFactorService';
 import { PIN_DIGITS } from '../features/biometrics/pin/pinRules';
 import type { AppPalette } from '../constants/theme';
@@ -25,12 +23,17 @@ import type { Student } from '../types/attendance';
  * THE CODE IS SHOWN, NOT HIDDEN
  *   The settings PIN gate hides its digits, because it is a password. This is
  *   the opposite: the student is copying four digits off another screen, so
- *   they need to see what they typed to check it before the kiosk accepts it.
+ *   they need to SEE what they typed to check it against the phone.
  *
  * EVERY FAILURE IS VISIBLE
  *   A wrong code says how many tries are left. A lockout says how long. A
  *   replay says the code was already used. Silence would leave a student
  *   standing at the kiosk guessing what went wrong.
+ *
+ * IT IS THE QR SCREEN, WITH A KEYPAD
+ *   Same header, same intro, same body rhythm, same type sizes. The two
+ *   screens are siblings in the same flow and a student moves between them,
+ *   so they must not look like two different products.
  */
 
 export interface PinCheckInResult {
@@ -55,22 +58,18 @@ export function PinCheckInScreen({ student, onBack, onResult }: PinCheckInScreen
 
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('Read the number on your phone and type it here.');
+  const [message, setMessage] = useState('It changes every minute, and works once.');
   const [tone, setTone] = useState<'info' | 'bad'>('info');
   const [lockedForMs, setLockedForMs] = useState(0);
-  const [triesLeft, setTriesLeft] = useState<number | null>(null);
 
-  // The lockout countdown, and the remaining tries, refreshed while the
-  // student is waiting. Both come from the stored state, so a student who
-  // walks away and comes back sees the truth rather than a stale message.
+  // The lockout countdown, refreshed while the student is waiting. It comes
+  // from the stored state, so a student who walks away and comes back sees
+  // the truth rather than a stale message.
   useEffect(() => {
     let cancelled = false;
     const refresh = () => {
       void pinFactorService.lockedForMs(lrn).then((ms) => {
         if (!cancelled) setLockedForMs(ms);
-      });
-      void pinFactorService.attemptsRemaining(lrn).then((n) => {
-        if (!cancelled) setTriesLeft(n);
       });
     };
     refresh();
@@ -96,8 +95,8 @@ export function PinCheckInScreen({ student, onBack, onResult }: PinCheckInScreen
         setTone('bad');
         setMessage(result.reason);
         setLockedForMs(result.lockedForMs);
-        setTriesLeft(result.attemptsLeft);
-        // Clear the typed digits so the next attempt starts fresh.
+        // Clear the typed digits so the next attempt starts fresh. The keypad
+        // has a backspace, but after a refusal the next attempt is a new one.
         setCode('');
       } catch (error) {
         console.error('PIN verification failed:', error);
@@ -125,30 +124,26 @@ export function PinCheckInScreen({ student, onBack, onResult }: PinCheckInScreen
       <View style={styles.intro}>
         <Avatar student={student} small />
         <Text style={styles.title}>{student.name}</Text>
-        <Text style={styles.subtitle}>
-          Step 1 of 1 — read the number on your phone and type it
-        </Text>
+        <Text style={styles.subtitle}>Type the number on your phone</Text>
       </View>
 
-      <View style={styles.body}>
-        <View style={styles.codeCard}>
-          <View style={styles.codeIcon}>
-            <KeyRound size={22} color={colors.primary} strokeWidth={1.75} />
-          </View>
-          <Text style={styles.codeCardText}>
-            Open your AuRA QR app. It shows a 4-digit number that changes every minute. Type it here.
-          </Text>
-        </View>
+      {/*
+        Scrollable, because the keypad is tall and a short phone would clip
+        its bottom row. A student who cannot reach the last digit cannot
+        check in at all, which is the dead end docs/kiosk-mode.md forbids.
 
-        <View style={[styles.statusBox, tone === 'bad' && styles.statusBoxBad]}>
-          <Text style={[styles.statusText, tone === 'bad' && styles.statusTextBad]}>
+        The scroll is only needed on a small screen; on a normal one the
+        content fits and nothing moves.
+      */}
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={[styles.statusBox, tone === 'bad' && !locked && styles.statusBoxBad]}>
+          <Text style={[styles.statusText, tone === 'bad' && !locked && styles.statusTextBad]}>
             {locked ? `Locked for ${lockSeconds}s. Wait, then try again.` : message}
           </Text>
-          {!locked && triesLeft !== null && triesLeft <= 3 && tone === 'bad' && (
-            <Text style={styles.triesText}>
-              {triesLeft} {triesLeft === 1 ? 'try' : 'tries'} left
-            </Text>
-          )}
         </View>
 
         <PinPad
@@ -159,27 +154,7 @@ export function PinCheckInScreen({ student, onBack, onResult }: PinCheckInScreen
           length={PIN_DIGITS}
           showDigits
         />
-
-        {triesLeft !== null && !locked && triesLeft < 5 && (
-          <Text style={styles.footNote}>
-            {triesLeft} {triesLeft === 1 ? 'try' : 'tries'} left before a short wait.
-          </Text>
-        )}
-
-        <Tactile
-          onPress={() => {
-            haptic.select();
-            setCode('');
-            setTone('info');
-            setMessage('Read the number on your phone and type it here.');
-          }}
-          style={styles.clearButton}
-          accessibilityLabel="Clear the typed code"
-          accessibilityRole="button"
-        >
-          <Text style={styles.clearButtonText}>Clear</Text>
-        </Tactile>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -214,9 +189,9 @@ const makeStyles = (c: AppPalette) =>
     },
     title: {
       color: c.text,
-      fontSize: 22,
+      fontSize: 24,
       fontWeight: '700',
-      letterSpacing: -0.4,
+      letterSpacing: -0.5,
       marginTop: 12,
       textAlign: 'center',
     },
@@ -226,35 +201,14 @@ const makeStyles = (c: AppPalette) =>
       marginTop: 6,
       textAlign: 'center',
     },
+    scroll: {
+      flex: 1,
+    },
     body: {
       alignItems: 'center',
-      marginTop: 18,
+      paddingTop: 20,
+      paddingBottom: 12,
       gap: 14,
-      width: '100%',
-    },
-    codeCard: {
-      width: '100%',
-      maxWidth: 340,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      padding: 14,
-      borderRadius: 16,
-      backgroundColor: c.surface,
-    },
-    codeIcon: {
-      width: 40,
-      height: 40,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: c.primaryTint,
-    },
-    codeCardText: {
-      flex: 1,
-      color: c.textSecondary,
-      fontSize: 13,
-      lineHeight: 18,
     },
     statusBox: {
       width: '100%',
@@ -274,28 +228,5 @@ const makeStyles = (c: AppPalette) =>
     },
     statusTextBad: {
       color: c.danger,
-    },
-    triesText: {
-      fontSize: 12,
-      color: c.textSecondary,
-      textAlign: 'center',
-      marginTop: 4,
-    },
-    footNote: {
-      fontSize: 12,
-      color: c.textSecondary,
-      textAlign: 'center',
-    },
-    clearButton: {
-      paddingVertical: 10,
-      paddingHorizontal: 18,
-      borderRadius: 12,
-      borderWidth: 1,
-      borderColor: c.hairline,
-    },
-    clearButtonText: {
-      fontSize: 14,
-      fontWeight: '600',
-      color: c.text,
     },
   });
