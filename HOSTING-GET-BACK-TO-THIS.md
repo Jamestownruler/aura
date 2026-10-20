@@ -48,7 +48,8 @@ You need: the kiosk phone **and** one student phone.
 2. A QR code appears. **Do not photograph it** — it is that student's key.
 3. On the student phone, open **https://aura-qr.pages.dev**
 4. **Add to Home Screen** (Share → Add to Home Screen on iPhone; ⋮ menu on Android)
-5. Open it *from the home screen icon* and scan the kiosk's code
+5. Open it *from the home screen icon*, tap **Scan enrolment code**, and point the
+   camera at the kiosk's code
 
 > **Why the home screen step matters, especially on iPhone:** iOS deletes app
 > data after 7 days without use *in a browser tab*. The enrolment would vanish
@@ -58,8 +59,10 @@ You need: the kiosk phone **and** one student phone.
 ### 2. Check in
 
 1. Kiosk → Home → pick the student → **Phone check-in**
-2. Kiosk shows a code → student phone scans it
-3. Phone shows an answer code → point it back at the kiosk's camera
+2. Kiosk shows a code ("Step 1 of 2 — show your code") → student phone taps
+   **Scan tablet code** and points at it
+3. Phone shows an answer code → turn the phone around, point it back at the
+   kiosk's camera, and tap **Read my answer** on the kiosk
 4. Kiosk confirms the student
 
 ### If it fails
