@@ -42,6 +42,19 @@ part, and it's the part most likely to surprise us.
 
 You need: the kiosk phone **and** one student phone.
 
+### 0. Optional: turn on the research server
+
+If you want the check-in records to reach this machine automatically instead of
+by hand:
+
+1. Kiosk → **Export → Research server → Set up**
+2. Paste the **write token** (it is in `AURA-SERVER-TOKENS.txt`, next to this
+   file's folder)
+3. **Send now** — the records go to the server and come back as CSV
+
+The biometric templates never go anywhere. What arrives is: who checked in,
+when, which factor, and the score.
+
 ### 1. Enrol the phone (once)
 
 1. Kiosk → **Settings → Phone check-in → pick the student → Done**
@@ -109,6 +122,11 @@ to upload.
 were found in git history and purged before the repo was created, so they were
 never published. Staying private keeps it that way. Free GitHub Pages would
 require making it public — which is why hosting is on Cloudflare instead.
+
+**3. The research-server tokens.** The write token in
+`AURA-SERVER-TOKENS.txt` is now pasted into the kiosk. That is fine — it is
+sealed in the device vault — but if that file is ever shared, rotate both
+tokens with `wrangler pages secret put` and re-enter the write one in the app.
 
 ---
 
