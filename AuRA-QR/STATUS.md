@@ -4,12 +4,20 @@ Companion to `PWA-PLAN.md` (the design) and `QR-PLAN.md` (the original phone-pre
 direction, superseded for the protocol section). This file is just: where we are, what is left,
 and what nobody can prove without a device.
 
-Last updated after `026b12b`.
+Last updated after the first live deployment.
 
-> **Step 6e and the hosting setup are done; 6f (device evidence) is not.**
-> The PWA has never been deployed and the two-scan flow has never run on real
-> phones. See `../HOSTING-GET-BACK-TO-THIS.md` for the short version — it is the
+> **The PWA is live at https://aura-qr.pages.dev and verified over HTTPS,
+> including offline with the network fully cut. Only 6f (device evidence)
+> remains: the two-scan flow has never run on real phones.**
+> See `../HOSTING-GET-BACK-TO-THIS.md` for the short version — it is the
 > shortest path to finishing this, and this file is the long one.
+
+Verified against the deployment, not locally: page boots with no console errors,
+`window.isSecureContext` true, `crypto.subtle` present, `getUserMedia` present,
+service worker registers and controls, and a reload with network emulated
+offline still boots the app. `AURA_QR_ORIGIN` in
+`kikodector-master/src/features/biometrics/qr/hosting.ts` matches the live
+origin, so the Settings entry now appears with no code change.
 
 ---
 
@@ -24,6 +32,7 @@ Last updated after `026b12b`.
 | 3 | Scanner: jsQR vendored, camera lifecycle, iOS hazards as tests | `5267f67`, `07c942d`, `2ccc6f0` |
 | 4 | Storage, state machine, response QR, PWA shell | `0d7be2f` |
 | 5 | Service worker, manifest, offline verified | `a9a8266` |
+| 6e | Hosting: live at `https://aura-qr.pages.dev`, offline re-verified on the deployment | — |
 
 `node check.js` → **320 checks green**. `node ../kikodector-master/scripts/guard.mjs` → passed,
 including the deploy-set gate (`scripts/build-deploy.mjs --check`).
@@ -37,7 +46,10 @@ that passed every node check, including a scanner that could not load in a brows
 
 ### What nobody has proved
 
-A physical lens (focus, motion blur, real glare) and iOS Safari. Both need a real device.
+A physical lens (focus, motion blur, real glare), the two-scan gesture with a person holding
+two phones, and iOS Safari. All need a real device. The deployment itself is no longer on this
+list: the live origin was loaded in a real browser, and a reload with the network cut still
+booted.
 
 ---
 

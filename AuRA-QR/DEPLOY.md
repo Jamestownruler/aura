@@ -26,6 +26,38 @@ Everything else in `pwa/` is test-only and is not shipped: `selftest.html`,
 
 Connect the repository in the Cloudflare dashboard with these settings:
 
+## Deployed
+
+**Live: https://aura-qr.pages.dev** — project `aura-qr`, account
+`Lxxnndr@gmail.com`, branch `main`.
+
+This was deployed by direct upload (Wrangler), not by connecting a git repo, so
+the repo is never uploaded to the host. Only the PWA file set goes up, which
+means no learner data can reach the host even by accident.
+
+### Redeploying
+
+```bash
+cd AuRA-QR
+node scripts/build-deploy.mjs --out <folder>    # builds the exact file set
+cd <folder>
+npx wrangler pages deploy . --project-name=aura-qr --branch=main
+```
+
+Wrangler reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the
+environment. Keep them out of this repo.
+
+`build-deploy.mjs` derives the file set from `sw.js`'s PRECACHE list and then
+**adds `sw.js` and `_headers` explicitly**, failing if either is absent. Both
+were missing from the first hand-assembled folder: `sw.js` is not in its own
+precache list (a worker cannot precache itself), so the deployed app registered
+a worker that 404'd. Offline would have been dead while every online test
+passed.
+
+### Alternative: connect a repo instead
+
+If you would rather deploy on push, connect the repository with these settings:
+
 | Setting | Value |
 |---|---|
 | Framework preset | None |
@@ -34,13 +66,16 @@ Connect the repository in the Cloudflare dashboard with these settings:
 | Root directory | `AuRA-QR` |
 | Node version | 18 or newer |
 
-Then the site is served at the **root** of the project domain
+Note this uploads the repository to Cloudflare, which the direct-upload flow
+above does not.
+
+The site is served at the **root** of the project domain
 (`https://<project>.pages.dev`), which is what the service worker scope and the
 manifest `start_url` both assume. There is no `/REPO/` subpath on this host.
 
-After the first deploy, set `AURA_QR_ORIGIN` in
-`kikodector-master/src/features/biometrics/qr/hosting.ts` to the real origin and
-rebuild the kiosk app. That constant is the only place the URL exists.
+`AURA_QR_ORIGIN` in `kikodector-master/src/features/biometrics/qr/hosting.ts` is
+already set to the live origin. That constant is the only place the URL exists —
+change it here if the deployment ever moves.
 
 ## Requirements this hosting must keep
 
