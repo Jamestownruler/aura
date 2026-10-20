@@ -26,7 +26,7 @@
 //   on activate. Getting this wrong is the classic PWA failure: the app serves
 //   last month's jsQR forever and no one can tell why a fix "didn't take".
 
-const VERSION = 'aura-qr-v7';
+const VERSION = 'aura-qr-v8';
 
 // Every file the app needs to boot and complete a check-in, offline.
 //

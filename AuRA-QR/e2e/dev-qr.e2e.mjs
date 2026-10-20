@@ -191,6 +191,38 @@ try {
 
   check('the phone shows a countdown for the code', /%$/.test(shown.fill ?? ''), shown.fill);
 
+  // --- the PIN factor: the number typed in -------------------------------
+  //
+  // The number on the phone, typed into the dev page's PIN box. That is the
+  // PIN check-in with the kiosk standing in for the dev page: same secret,
+  // same step, same one-use rule.
+  await dev.eval(`(() => {
+    document.getElementById('pinInput').value = ${JSON.stringify(shown.code)};
+    document.getElementById('pinVerify').click();
+  })()`);
+  await new Promise((r) => setTimeout(r, 400));
+  const pinVerdict = await dev.eval(`document.getElementById('pinVerdict').textContent`);
+  check('the number on the phone is ACCEPTED when typed in',
+    pinVerdict.startsWith('ACCEPT'), pinVerdict);
+
+  await dev.eval(`(() => {
+    document.getElementById('pinInput').value = ${JSON.stringify(shown.code)};
+    document.getElementById('pinVerify').click();
+  })()`);
+  await new Promise((r) => setTimeout(r, 400));
+  const pinReplay = await dev.eval(`document.getElementById('pinVerdict').textContent`);
+  check('the same number typed twice is refused',
+    pinReplay.includes('already been used'), pinReplay);
+
+  await dev.eval(`(() => {
+    document.getElementById('pinInput').value = '0000';
+    document.getElementById('pinVerify').click();
+  })()`);
+  await new Promise((r) => setTimeout(r, 400));
+  const pinWrong = await dev.eval(`document.getElementById('pinVerdict').textContent`);
+  check('a wrong number is refused',
+    pinWrong.startsWith('That is not the number'), pinWrong);
+
   // --- the verifier: the loop closes --------------------------------------
   await dev.eval(`(() => {
     document.getElementById('answer').value = ${JSON.stringify(response)};
