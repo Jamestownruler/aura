@@ -120,9 +120,9 @@ console.log('\n=== cross-implementation parity ===\n');
     }
   }
   check(
-    'pure JS and Web Crypto agree on every RFC vector (6 and 8 digits)',
+    'pure JS and Web Crypto agree on every RFC vector (4, 6 and 8 digits)',
     allMatch,
-    mismatches.length ? mismatches.join('; ') : '48 comparisons'
+    mismatches.length ? mismatches.join('; ') : '72 comparisons'
   );
 }
 
@@ -273,7 +273,10 @@ console.log('\n=== kiosk TS port parity (step 6b) ===\n');
 
     let vectorsOk = true;
     for (const v of RFC6238_VECTORS) {
-      for (const digits of [6, 8]) {
+    // 4 is in the list because the PIN check-in factor uses it: the phone
+    // shows a 4-digit code and the kiosk computes a 4-digit code, and they
+    // have to be the same number. The RFC vectors only pin 6 and 8.
+    for (const digits of [4, 6, 8]) {
         const counter = Math.floor(v.t / RFC6238_PERIOD);
         if (ts.totpAtCounter(SEED_BASE32, counter, digits) !== totpAtCounter(SEED_BASE32, counter, digits)) {
           vectorsOk = false;

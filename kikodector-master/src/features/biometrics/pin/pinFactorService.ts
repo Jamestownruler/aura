@@ -148,12 +148,23 @@ export const pinFactorService = {
     const next = nextStateAfterFailure(state, Date.now());
     await dbService.setPinState(lrn, next);
     const remaining = attemptsLeft(next);
+    const locked = next.lockedUntil > Date.now();
     return {
       matched: false,
-      reason:
-        next.lockedUntil > Date.now()
-          ? 'Too many wrong codes. Wait a moment and try again.'
-          : `That code is not right. ${remaining} ${remaining === 1 ? 'try' : 'tries'} left.`,
+      reason: locked
+        ? // The lockout message is the one place worth spending words on.
+          //
+          // A PIN rejection is INDISTINGUISHABLE from a mistyped digit: the
+          // kiosk only knows the code did not match, and it cannot tell a
+          // student who typed it wrong from a phone that was enrolled against
+          // a different secret (a re-enrolment, or a phone set up for another
+          // class). The QR factor has no lockout, so a stale phone there just
+          // fails once and the teacher re-enrols. Here it would burn five
+          // attempts and lock the student out for a minute, with no clue why.
+          //
+          // So the lockout message says what to do about it.
+          'Too many wrong codes. Wait a moment. If this keeps happening, ask your teacher to set your phone up again.'
+        : `That code is not right. ${remaining} ${remaining === 1 ? 'try' : 'tries'} left.`,
       lockedForMs: lockoutRemainingMs(next, Date.now()),
       attemptsLeft: remaining,
     };
