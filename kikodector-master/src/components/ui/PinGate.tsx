@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Delete, Fingerprint, ShieldAlert } from 'lucide-react-native';
+import { Fingerprint, ShieldAlert } from 'lucide-react-native';
 import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Glass } from './Glass';
 import { Tactile } from './Tactile';
+import { PinPad } from './PinPad';
 import { BackButton } from './BackButton';
 import { BorderRadius, Type } from '../../constants/theme';
 import type { AppPalette } from '../../constants/theme';
@@ -583,79 +584,6 @@ function PinGateBody({
   );
 }
 
-// ------------------------------------------------------------------- pad
-
-function PinPad({ value, onChange, disabled, onComplete }: {
-  value: string;
-  onChange: (value: string) => void;
-  disabled: boolean;
-  onComplete: (value: string) => void;
-}) {
-  const colors = useAppColors();
-  const styles = useMemo(() => makeStyles(colors), [colors]);
-  const digits = value.split('');
-  const rows = [
-    ['1', '2', '3'],
-    ['4', '5', '6'],
-    ['7', '8', '9'],
-    ['', '0', 'back'],
-  ];
-
-  const pressDigit = (digit: string) => {
-    if (disabled || value.length >= PIN_LENGTH) return;
-    haptic.select();
-    const next = value + digit;
-    onChange(next);
-    if (next.length === PIN_LENGTH) {
-      onComplete(next);
-    }
-  };
-
-  const pressBack = () => {
-    if (disabled || value.length === 0) return;
-    haptic.select();
-    onChange(value.slice(0, -1));
-  };
-
-  return (
-    <View style={styles.padWrap}>
-      <View style={styles.pinRow}>
-        {Array.from({ length: PIN_LENGTH }).map((_, index) => (
-          // Static dots — order never changes, index key is the identity.
-          // eslint-disable-next-line react/no-array-index-key
-          <View key={`pin-dot-${index}`} style={[styles.pinDot, index < digits.length && styles.pinDotFilled]} />
-        ))}
-      </View>
-      <View style={styles.keypad}>
-        {rows.map((row) => (
-          <View key={row.join('-')} style={styles.keyRow}>
-            {row.map((key) => {
-              if (key === '') {
-                return <View key="spacer" style={styles.keyCell} />;
-              }
-              if (key === 'back') {
-                return (
-                  <View key="back" style={styles.keyCell}>
-                    <Tactile disabled={disabled} onPress={pressBack} style={styles.keyCap}>
-                      <Delete size={22} color={colors.text} />
-                    </Tactile>
-                  </View>
-                );
-              }
-              return (
-                <View key={key} style={styles.keyCell}>
-                  <Tactile disabled={disabled} onPress={() => pressDigit(key)} style={styles.keyCap}>
-                    <Text style={styles.keyText}>{key}</Text>
-                  </Tactile>
-                </View>
-              );
-            })}
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
 
 // ------------------------------------------------------------------- styles
 
@@ -720,58 +648,6 @@ const makeStyles = (c: AppPalette) =>
       padding: 24,
       alignItems: 'center',
       marginTop: 24,
-    },
-    pinRow: {
-      flexDirection: 'row',
-      gap: 14,
-      justifyContent: 'center',
-    },
-    pinDot: {
-      width: 18,
-      height: 18,
-      borderRadius: 9,
-      borderWidth: 2,
-      borderColor: c.hairline,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    pinDotFilled: {
-      borderColor: c.primary,
-      backgroundColor: c.primary,
-    },
-    padWrap: {
-      width: '100%',
-      alignItems: 'center',
-      gap: 20,
-    },
-    keypad: {
-      width: '100%',
-    },
-    keyRow: {
-      flexDirection: 'row',
-      width: '100%',
-    },
-    keyCell: {
-      flex: 1,
-      paddingVertical: 6,
-      paddingHorizontal: 6,
-    },
-    keyCap: {
-      height: 56,
-      width: '100%',
-      borderRadius: BorderRadius.md,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: c.surface,
-      borderWidth: 1,
-      borderColor: c.hairline,
-    },
-    keyText: {
-      fontFamily: 'JetBrains Mono Bold',
-      fontSize: 22,
-      color: c.text,
-      includeFontPadding: false,
-      textAlign: 'center',
     },
     busyText: {
       marginTop: 12,

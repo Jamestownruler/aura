@@ -25,7 +25,7 @@
 //   they can act from.
 
 import { decodePayload, encodeResponse, normaliseLrn } from './payloads.js';
-import { challengeResponseWeb } from './hmac-webcrypto.js';
+import { challengeResponseWeb, totpWeb } from './hmac-webcrypto.js';
 
 export const AppState = {
   UNENROLLED: 'unenrolled',
@@ -43,6 +43,20 @@ export const ResultKind = {
   CAMERA_DENIED: 'camera-denied',
   CAMERA_UNAVAILABLE: 'camera-unavailable',
 };
+
+/**
+ * The rotating code, for the PIN check-in factor.
+ *
+ * THE SAME SECRET AS THE QR FACTOR
+ *   The code is a TOTP over the enrolled student's secret, so it is the same
+ *   proof the QR factor makes, just spelled out in four digits instead of a
+ *   QR. The student reads it off this screen and types it into the kiosk,
+ *   which is the way in when the kiosk's camera cannot read the screen.
+ *
+ *   The secret never leaves this function: only the derived code does.
+ */
+export const PIN_DIGITS = 4;
+export const PIN_PERIOD_SECONDS = 60;
 
 const TERMINAL_STATES = new Set([AppState.RESULT, AppState.UNENROLLED]);
 
@@ -96,12 +110,18 @@ export function createApp({ store, challengeResponse = challengeResponseWeb, onC
     if (!record) {
       current = null;
       setState(AppState.UNENROLLED);
+      emit();
       return null;
     }
     current = record;
     result = null;
     lastError = null;
+    // setState() returns early when the state is unchanged, so it does NOT
+    // emit. Selecting a second student while already ENROLLED would
+    // therefore not redraw the header or the rotating code, which are
+    // derived from `current`. So the emit is explicit here.
     setState(AppState.ENROLLED);
+    emit();
     return record;
   }
 
@@ -259,6 +279,30 @@ export function createApp({ store, challengeResponse = challengeResponseWeb, onC
     return snapshot();
   }
 
+  /**
+   * The current rotating code for the enrolled student.
+   *
+   * Called by the UI on a timer rather than pushed on every tick, because the
+   * code changes on a wall clock, not on an app state change. The secret stays
+   * in this closure: what comes out is four digits.
+   *
+   * @returns {Promise<{code: string, secondsLeft: number, period: number} | null>}
+   *          null when nobody is enrolled.
+   */
+  async function totpNow(unixSeconds = Math.floor(Date.now() / 1000)) {
+    if (!current || !current.secret) return null;
+    try {
+      const code = await totpWeb(current.secret, unixSeconds, PIN_DIGITS, PIN_PERIOD_SECONDS);
+      const secondsLeft = PIN_PERIOD_SECONDS - (unixSeconds % PIN_PERIOD_SECONDS);
+      return { code, secondsLeft, period: PIN_PERIOD_SECONDS };
+    } catch (error) {
+      // No Web Crypto means no code. The screen shows nothing rather than
+      // showing a broken one.
+      console.warn('Could not compute the rotating code:', error);
+      return null;
+    }
+  }
+
   return {
     get state() { return state; },
     get result() { return result; },
@@ -271,6 +315,7 @@ export function createApp({ store, challengeResponse = challengeResponseWeb, onC
     refresh,
     onScanned,
     cameraError,
+    totpNow,
     reset,
   };
 }

@@ -19,6 +19,7 @@ import { SettingsScreen } from '@/screens/SettingsScreen';
 import { QrCheckInScreen } from '@/screens/QrCheckInScreen';
 import type { QrCheckInResult } from '@/screens/QrCheckInScreen';
 import { QrEnrollScreen } from '@/screens/QrEnrollScreen';
+import { PinCheckInScreen, type PinCheckInResult } from '@/screens/PinCheckInScreen';
 import type { Section as QrEnrolSection } from '@/features/biometrics/qr/qrPayloads';
 import { SuccessScreen } from '@/screens/SuccessScreen';
 import type { ClassRecord, SectionId } from '@/config/sections';
@@ -231,6 +232,16 @@ function AppShell() {
   }, []);
 
   /**
+   * The rotating-PIN factor: the same phone secret as the QR factor, proven by
+   * typing the number instead of scanning it.
+   */
+  const onPin = useCallback(() => {
+    setQrReason(undefined);
+    setBiometric('pin');
+    setScreen('pin');
+  }, []);
+
+  /**
    * The teacher's phone-setup working set: the active class when one is
    * committed, otherwise every learner on the device.
    *
@@ -423,10 +434,40 @@ function AppShell() {
     [selected, late, commitCheckIn],
   );
 
+  /**
+   * A typed rotating code is a check-in exactly like a face or palm match, so
+   * it lands on the same accept/reject path — same save, same spoken result,
+   * same late marking.
+   *
+   * Confidence is fixed at 1 for the same reason the QR factor's is: a code
+   * that verifies is a binary fact, not a score. A number here would be
+   * compared against a cosine bar it has nothing to do with.
+   */
+  const handlePinResult = useCallback(
+    (result: PinCheckInResult) => {
+      if (!selected) return;
+      if (result.matched) {
+        haptic.success();
+        const firstName = selected.name.split(',')[0].trim().split(' ')[0];
+        speakPersonal(
+          late
+            ? `Thank you, ${firstName}. You are checked in, but marked late.`
+            : `Thank you, ${firstName}. You are checked in.`,
+        );
+        commitCheckIn('pin', 1, true);
+        return;
+      }
+      haptic.error();
+      playVoice('rejected');
+      setQrReason(result.reason);
+      setScreen('error');
+    },
+    [selected, late, commitCheckIn],
+  );
+
   const handleRetry = () => {
     setScreen("biometric");
   };
-
   return (
     <SafeAreaView style={[styles.app, { backgroundColor: colors.background }]}>
       <StatusBar barStyle={themeMode === 'dark' ? 'light-content' : 'dark-content'}/>
@@ -471,6 +512,14 @@ function AppShell() {
             setScreen("capture");
           }}
           onChooseQr={onQr}
+          onChoosePin={onPin}
+        />
+      )}
+      {screen === "pin" && selected && (
+        <PinCheckInScreen
+          student={selected}
+          onBack={() => setScreen("biometric")}
+          onResult={handlePinResult}
         />
       )}
       {screen === "qr" && selected && (
@@ -483,7 +532,7 @@ function AppShell() {
       {screen === "qr-enroll" && (
         <QrEnrollScreen students={enrolStudents} onBack={() => setScreen("home")} />
       )}
-      {screen === "capture" && selected && biometric !== "qr" && (
+      {screen === "capture" && selected && biometric !== "qr" && biometric !== "pin" && (
         <CaptureScreen
           student={selected}
           biometric={biometric}
@@ -517,7 +566,7 @@ function AppShell() {
           matchScore={lastScore ?? undefined}
           matchBar={biometric === "face" ? faceMatch : palmMatch}
           onRetry={handleRetry}
-          message={biometric === 'qr' ? qrReason : undefined}
+          message={biometric === 'qr' || biometric === 'pin' ? qrReason : undefined}
           onAutoReturn={() => {
             setSelected(null);
             setScreen("home");

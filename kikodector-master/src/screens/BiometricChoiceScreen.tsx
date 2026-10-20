@@ -1,4 +1,4 @@
-import { Hand, ScanFace, Smartphone } from 'lucide-react-native';
+import { Hand, KeyRound, ScanFace, Smartphone } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -22,6 +22,12 @@ interface BiometricChoiceScreenProps {
    * than a `Biometric`. Omitted where QR is not wired up.
    */
   onChooseQr?: () => void;
+  /**
+   * The rotating-PIN factor. It also has its own screen, and it needs the same
+   * phone enrolment as the QR factor — the code it shows IS the phone's key,
+   * just spelled out in digits instead of a QR.
+   */
+  onChoosePin?: () => void;
 }
 
 /**
@@ -39,7 +45,7 @@ function templateState(student: Student, biometric: Biometric): boolean | undefi
   return Array.isArray(ratios) ? ratios.length > 0 : undefined;
 }
 
-export function BiometricChoiceScreen({ student, onBack, onChoose, onChooseQr }: BiometricChoiceScreenProps) {
+export function BiometricChoiceScreen({ student, onBack, onChoose, onChooseQr, onChoosePin }: BiometricChoiceScreenProps) {
   // FaceNet init takes seconds with no feedback - busy state stops the
   // dead-feeling tap and double submissions.
   const [loadingFace, setLoadingFace] = useState(false);
@@ -166,6 +172,26 @@ export function BiometricChoiceScreen({ student, onBack, onChoose, onChooseQr }:
               <View style={styles.choiceCopy}>
                 <Text style={styles.choiceLabel}>Phone check-in</Text>
                 <Text style={styles.choiceDetail}>Scan the code on this screen with your phone.</Text>
+                <Text style={[styles.choiceAvail, !phoneEnrolled && styles.choiceAvailMissing]}>
+                  {phoneEnrolled ? 'Phone already set up.' : 'No phone set up yet, ask your teacher.'}
+                </Text>
+              </View>
+            </Glass>
+          </Tactile>
+        )}
+        {onChoosePin && (
+          <Tactile
+            onPress={() => { haptic.select(); onChoosePin(); }}
+            accessibilityLabel="Check in by typing the number on your phone"
+            accessibilityRole="button"
+          >
+            <Glass style={styles.choiceCard}>
+              <View style={[styles.choiceIcon, { backgroundColor: colors.primaryTint }]}>
+                <KeyRound size={27} color={colors.primary} strokeWidth={1.75}/>
+              </View>
+              <View style={styles.choiceCopy}>
+                <Text style={styles.choiceLabel}>PIN check-in</Text>
+                <Text style={styles.choiceDetail}>Type the 4-digit code from your phone.</Text>
                 <Text style={[styles.choiceAvail, !phoneEnrolled && styles.choiceAvailMissing]}>
                   {phoneEnrolled ? 'Phone already set up.' : 'No phone set up yet, ask your teacher.'}
                 </Text>

@@ -220,12 +220,25 @@ export const verifyResponse = (
   return timingSafeEqualHex(computed, String(expectedResp).toLowerCase());
 };
 
-// -------------------------------------------------------------- TOTP (debug)
+// -------------------------------------------------------------- TOTP (PIN factor)
 
 /**
- * Time-step TOTP, retained for the selftest/debug surface only. The check-in
- * flow uses the single-use nonce above; TOTP has a replay window and is NOT
- * used to verify a student (QR-PLAN.md §replay).
+ * Time-step TOTP.
+ *
+ * USED FOR THE PIN FACTOR, NOT FOR THE QR CHECK-IN.
+ *   The QR check-in is challenge/response: the kiosk issues a nonce and the
+ *   phone answers it, so a captured response is worthless. TOTP has no such
+ *   protection — the same code is valid for the whole step — so it is not used
+ *   for the QR factor (see QR-PLAN.md §replay).
+ *
+ *   It IS the PIN factor: the student reads the rotating code off their phone
+ *   and types it into the kiosk. The kiosk then does three things this
+ *   function does not: it checks the code against the live time-steps, it
+ *   refuses a code from a step it has already accepted, and it locks the
+ *   learner out after a few wrong tries. Those live in
+ *   features/biometrics/pin/pinRules.ts, which is pure and tested.
+ *
+ *   Same secret as the QR factor: one enrolment, two ways to prove it.
  */
 export const totpCode = (secretBase32: string, unixSeconds: number, digits = 6): string => {
   const counter = Math.floor(unixSeconds / 60);

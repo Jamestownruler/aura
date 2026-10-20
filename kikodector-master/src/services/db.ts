@@ -26,10 +26,14 @@ const DB_NAME = 'aura.db';
 // v7 (2026-10-12): qr_secrets — the AuRA QR second factor's per-learner HMAC
 //   secret (AuRA-QR/PWA-PLAN.md step 6). Sealed with the same vault as
 //   biometrics and deliberately kept OUT of sync bundles; see the v7 block.
+// v8 (2026-10-20): pin_state — the rotating PIN factor's per-learner replay
+//   and lockout counters. It holds NO secret: the PIN is a TOTP over the same
+//   secret as the QR factor, so there is nothing here worth sealing and
+//   nothing here worth syncing either.
 // MUST stay in lockstep with the migration blocks below — a version bump
 // without its block (or the reverse) is exactly the fresh-install-vs-upgrade
 // split that broke v1→v2 installs before (docs/HANDOFF-2026-09-13.md §6).
-const DB_VERSION = 7;
+const DB_VERSION = 8;
 
 // Legacy AsyncStorage keys — kept in sync with the pre-SQLite services.
 const LEGACY_ENROLLMENTS_KEY = '@aura_local_enrollments';
@@ -43,6 +47,22 @@ const LEGACY_SETTINGS_KEY = '@aura_settings';
  * stored sealed (see dbService.setSyncToken) rather than as a bare string.
  */
 const SYNC_TOKEN_SETTING_KEY = 'sync_server_token';
+
+/** One learner's PIN counters. Mirrors the PinState shape in pinRules.ts. */
+export interface PinStateRow {
+  lastCounter: number;
+  fails: number;
+  lockedUntil: number;
+  lockoutMs: number;
+}
+
+/** The same thing as the database stores it: snake_case columns. */
+interface PinStateDbRow {
+  last_counter: number;
+  fails: number;
+  locked_until: number;
+  lockout_ms: number;
+}
 
 export interface StoredEnrollment {
   name: string;
@@ -201,6 +221,35 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
         [student.lrn, student.name, student.gender, nowIso(), nowIso()]
       );
     }
+  }
+
+  if (currentVersion <= 7) {
+    // v8 (2026-10-20): the rotating PIN factor's per-learner state.
+    //
+    // NO SECRET HERE. The PIN is a TOTP over the SAME per-learner HMAC secret
+    // as the QR factor, so this table holds only the machinery that makes a
+    // time-based code safe to accept:
+    //
+    //   last_counter  the highest time-step already accepted, so the same code
+    //                 cannot be used twice. Without it, a code read out loud
+    //                 would be good for the whole minute it lives for.
+    //   fails         wrong attempts since the last success.
+    //   locked_until  when the lockout ends.
+    //   lockout_ms    how long the NEXT lockout will be; it doubles each round.
+    //
+    // Kept OUT of sync bundles, like qr_secrets: a lockout counter is device
+    // state, and shipping it to another device would let one device's lockout
+    // be sidestepped by checking in elsewhere.
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS pin_state (
+        lrn TEXT PRIMARY KEY NOT NULL,
+        last_counter INTEGER NOT NULL DEFAULT -1,
+        fails INTEGER NOT NULL DEFAULT 0,
+        locked_until INTEGER NOT NULL DEFAULT 0,
+        lockout_ms INTEGER NOT NULL DEFAULT 60000,
+        updated_at TEXT NOT NULL
+      );
+    `);
   }
 
   if (currentVersion <= 6) {
@@ -923,6 +972,58 @@ export const dbService = {
   async deleteQrSecret(lrn: string): Promise<void> {
     const db = await getDb();
     await db.runAsync('DELETE FROM qr_secrets WHERE lrn = ?', lrn);
+  },
+
+  // -------------------------------------------------------------- pin state
+
+  /**
+   * The PIN factor's per-learner counters: the last accepted time-step, the
+   * wrong-attempt count and the lockout.
+   *
+   * These live in the database rather than in memory on purpose. A lockout
+   * that a restart wipes is not a lockout — a student could wait out the
+   * timeout by asking the teacher to reopen the app, and a machine trying
+   * 10,000 codes could too.
+   */
+  async getPinState(lrn: string): Promise<PinStateRow | null> {
+    const db = await getDb();
+    const row = await db.getFirstAsync<PinStateDbRow>(
+      'SELECT last_counter, fails, locked_until, lockout_ms FROM pin_state WHERE lrn = ?',
+      lrn
+    );
+    if (!row) return null;
+    return {
+      lastCounter: Number(row.last_counter),
+      fails: Number(row.fails),
+      lockedUntil: Number(row.locked_until),
+      lockoutMs: Number(row.lockout_ms),
+    };
+  },
+
+  async setPinState(lrn: string, state: PinStateRow): Promise<void> {
+    const db = await getDb();
+    await db.runAsync(
+      `INSERT INTO pin_state (lrn, last_counter, fails, locked_until, lockout_ms, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(lrn) DO UPDATE SET
+         last_counter = excluded.last_counter,
+         fails = excluded.fails,
+         locked_until = excluded.locked_until,
+         lockout_ms = excluded.lockout_ms,
+         updated_at = excluded.updated_at`,
+      lrn,
+      state.lastCounter,
+      state.fails,
+      state.lockedUntil,
+      state.lockoutMs,
+      nowIso()
+    );
+  },
+
+  /** Forget a learner's PIN counters — used when their phone is re-enrolled. */
+  async deletePinState(lrn: string): Promise<void> {
+    const db = await getDb();
+    await db.runAsync('DELETE FROM pin_state WHERE lrn = ?', lrn);
   },
 
   // -------------------------------------------------------------- settings kv

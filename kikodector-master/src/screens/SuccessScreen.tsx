@@ -77,7 +77,13 @@ export function SuccessScreen({ student, biometric, late, matchScore, matchBar, 
           {late ? "Recorded as late." : "You're checked in."}
         </Text>
         <Text style={styles.successSubtitle}>
-          {biometric === "face" ? "Face check confirmed." : biometric === "palm" ? "Palm check confirmed." : "Phone code confirmed."}
+          {biometric === "face"
+            ? "Face check confirmed."
+            : biometric === "palm"
+              ? "Palm check confirmed."
+              : biometric === "pin"
+                ? "Number confirmed."
+                : "Phone code confirmed."}
         </Text>
         <View style={styles.successCard}>
           <Avatar student={student}/>

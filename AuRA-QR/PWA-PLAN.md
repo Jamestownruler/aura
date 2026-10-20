@@ -175,6 +175,16 @@ not a blank screen. After enrolment it shows name / section / LRN.
 **Re-enrol** lives in PWA settings and simply overwrites. Always present: a
 replaced phone is the normal case, not the exception.
 
+**The rotating code.** Once enrolled, the phone also shows a 4-digit TOTP
+derived from the same secret, with a countdown. It is the PIN check-in factor:
+the student reads it and types it into the kiosk, which is the way in when the
+kiosk's camera cannot read a screen. See QR-PLAN.md §8.
+
+**Selecting a student does not open the camera.** Tapping a name in the list
+selects it; the button below ("Scan tablet code") starts the scan. It used to
+do both, which made the list a duplicate of the button and left the student
+unable to simply pick who they are and read their code.
+
 ### Step 5 — Service worker
 
 Precache all six files so the PWA works in airplane mode after first load.

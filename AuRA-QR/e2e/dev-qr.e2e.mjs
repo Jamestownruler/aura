@@ -30,7 +30,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { launch } from './cdp.mjs';
 import { writeQrVideo } from './fake-camera.mjs';
-import { challengeResponse } from '../pwa/hmac-core.js';
+import { challengeResponse, totpAtCounter as totpAtCounterPhone } from '../pwa/hmac-core.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -154,6 +154,43 @@ try {
     await phone.eval(`document.getElementById('whoName').textContent === 'Test, Dummy'`),
     await phone.eval(`document.getElementById('whoName').textContent`));
 
+  // --- the rotating code: the number on the phone ------------------------
+  //
+  // The PIN factor is the QR factor with the camera taken out: the phone
+  // shows a 4-digit code derived from the SAME secret, and the student types
+  // it into the kiosk. The kiosk computes the code from the secret it holds,
+  // so the number on the phone and the number the kiosk expects have to be
+  // the same number.
+  //
+  // The expected value is computed HERE, from the secret, by the pure-JS
+  // reference implementation - not read back from the app. Reading it from
+  // the app would prove only that the app agrees with itself.
+  const phoneSecret = (await dev.eval(`window.__auraDev`)).secret;
+  const shown = await phone.eval(`({
+    code: document.getElementById('totpCode').textContent.trim(),
+    panelVisible: !document.getElementById('totpPanel').hidden,
+    fill: document.getElementById('totpFill').style.width,
+  })`);
+
+  check('the phone shows a rotating code once enrolled',
+    shown.panelVisible === true && /^\d{4}$/.test(shown.code), shown.code);
+
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const step = Math.floor(nowSeconds / 60);
+  // Any of the three live steps is a code the kiosk would accept, so all
+  // three are fair — the drift window is the point.
+  const expected = new Set([
+    totpAtCounterPhone(phoneSecret, step - 1, 4),
+    totpAtCounterPhone(phoneSecret, step, 4),
+    totpAtCounterPhone(phoneSecret, step + 1, 4),
+  ]);
+
+  check('the number on the phone is one the kiosk would accept',
+    expected.has(shown.code),
+    `shown ${shown.code}, expected one of ${[...expected].join('/')}`);
+
+  check('the phone shows a countdown for the code', /%$/.test(shown.fill ?? ''), shown.fill);
+
   // --- the verifier: the loop closes --------------------------------------
   await dev.eval(`(() => {
     document.getElementById('answer').value = ${JSON.stringify(response)};
@@ -208,9 +245,9 @@ try {
     check('the camera reads the phone\u2019s answer QR and ACCEPTS it',
       camVerdict.startsWith('ACCEPT'), camVerdict);
 
-    check('the answer was decoded off the camera, not typed',
-      await dev2.eval(`document.getElementById('answer').value.startsWith('aura://r?')`));
-  } finally {
+  check('the answer was decoded off the camera, not typed',
+    await dev2.eval(`document.getElementById('answer').value.startsWith('aura://r?')`));
+} finally {
     if (handle2?.close) await handle2.close();
   }
 } finally {

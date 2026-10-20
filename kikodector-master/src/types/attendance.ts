@@ -7,9 +7,12 @@ export type Biometric = "face" | "palm";
  * every `biometric === 'face'` threshold branch along with it. Keep the two
  * apart — `Biometric` means "a template that could be matched", this means
  * "a check-in record".
+ *
+ * "pin" is the rotating code read off the phone: the same secret as "qr",
+ * proven by typing it instead of scanning it.
  */
-export type CheckInMethod = Biometric | "qr";
-export type Screen = "welcome" | "select" | "home" | "biometric" | "capture" | "success" | "error" | "export" | "settings" | "qr" | "qr-enroll";
+export type CheckInMethod = Biometric | "qr" | "pin";
+export type Screen = "welcome" | "select" | "home" | "biometric" | "capture" | "success" | "error" | "export" | "settings" | "qr" | "qr-enroll" | "pin";
 
 export interface RecognitionResult {
   matched: boolean;

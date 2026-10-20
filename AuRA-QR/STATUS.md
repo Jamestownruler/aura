@@ -34,6 +34,7 @@ origin, so the Settings entry now appears with no code change.
 | 5 | Service worker, manifest, offline verified | `a9a8266` |
 | 6e | Hosting: live at `https://aura-qr.pages.dev`, offline re-verified on the deployment | — |
 | — | Research server: Pages Functions + D1 receive the attendance records (CSV/JSON out) | `6a726b8` |
+| — | PIN factor: the same phone secret as QR, read out as a rotating 4-digit code | — |
 
 `node check.js` → **320 checks green**. `node ../kikodector-master/scripts/guard.mjs` → passed,
 including the deploy-set gate (`scripts/build-deploy.mjs --check`).

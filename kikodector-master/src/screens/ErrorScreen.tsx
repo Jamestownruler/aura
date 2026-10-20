@@ -76,10 +76,14 @@ export function ErrorScreen({ biometric, onRetry, onAutoReturn, matchScore, matc
           </View>
         </Reanimated.View>
         <Text style={styles.errorEyebrow}>
-          {biometric === 'qr' ? 'Not verified' : 'Not recognized'}
+          {biometric === 'qr' || biometric === 'pin' ? 'Not verified' : 'Not recognized'}
         </Text>
         <Text style={styles.errorTitle}>
-          {biometric === 'qr' ? 'That code did not verify.' : 'We could not match that scan.'}
+          {biometric === 'qr'
+            ? 'That code did not verify.'
+            : biometric === 'pin'
+              ? 'That number did not verify.'
+              : 'We could not match that scan.'}
         </Text>
         <Text style={styles.errorSubtitle}>
           {message
@@ -88,7 +92,9 @@ export function ErrorScreen({ biometric, onRetry, onAutoReturn, matchScore, matc
               ? "Face the camera in good light and try again."
               : biometric === 'palm'
                 ? "Hold your palm steady in good light and try again."
-                : "Ask your phone for a fresh code and scan it again."}
+                : biometric === 'pin'
+                  ? "Read the number on your phone again. It changes every minute."
+                  : "Ask your phone for a fresh code and scan it again."}
         </Text>
         <View style={styles.errorCard}>
           <View style={styles.tipIcon}>

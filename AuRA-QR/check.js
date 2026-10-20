@@ -45,7 +45,7 @@ const SUITES = [
   { name: 'Offline / airplane mode',  file: 'e2e/offline.e2e.mjs', expect: 16, needs: 'browser' },
   // The dev loop: the dummy codes page, the phone app, and the verifier,
   // closing on each other. This is the loop a student will run on a phone.
-  { name: 'Dev QR loop',              file: 'e2e/dev-qr.e2e.mjs', expect: 17, needs: 'browser' },
+  { name: 'Dev QR loop',              file: 'e2e/dev-qr.e2e.mjs', expect: 20, needs: 'browser' },
   // The audit needs python (OpenSSL) as an oracle, so it is skipped with a
   // loud warning rather than silently passing when python is absent.
   { name: 'Adversarial audit',           file: 'audit.mjs',         expect: 25, needs: 'python' },

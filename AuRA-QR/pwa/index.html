@@ -86,6 +86,24 @@
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     word-break: break-all; user-select: all; -webkit-user-select: all;
   }
+  /* The rotating code. Big on purpose: it is read at arm's length and typed
+     into another device, so the digits are the interface. */
+  .totp { text-align: center; }
+  .totpLabel {
+    color: var(--muted); font-size: 12px; margin: 0 0 10px;
+    text-transform: uppercase; letter-spacing: 0.6px;
+  }
+  .totpCode {
+    color: var(--ink); font-size: 42px; font-weight: 700; margin: 0;
+    letter-spacing: 8px; text-indent: 8px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .totpBar {
+    height: 4px; border-radius: 2px; background: var(--line);
+    margin: 14px 0 8px; overflow: hidden;
+  }
+  .totpFill { height: 100%; width: 0%; background: var(--ok); transition: width 0.9s linear; }
+  .totpHint { color: var(--muted); font-size: 12px; margin: 0; }
   .badge { display: inline-block; padding: 4px 10px; border-radius: 999px;
            font-size: 12px; border: 1px solid var(--line); color: var(--muted); }
   .badge.not { border-color: #4a3a1c; color: var(--warn); }
@@ -129,6 +147,31 @@
 </header>
 
 <main>
+  <!--
+    The rotating code, for the PIN check-in factor.
+
+    The QR factor is a camera. This is the same credential with the camera
+    taken out: the student reads these four digits off this screen and types
+    them into the kiosk, which is the way in when the kiosk's camera cannot
+    read the screen, or the phone's camera is broken.
+
+    It is derived from the SAME secret as the QR factor, so it is the same
+    proof — and there is nothing extra to enrol.
+
+    It sits OUTSIDE the view sections on purpose: the student may need it
+    while the camera is open, not only on the Ready screen.
+
+    The countdown is not decoration: the code stops working when the step
+    rolls over, and a student staring at four static digits would have no
+    way to know they had just missed the change.
+  -->
+  <div class="panel totp" id="totpPanel" hidden>
+    <p class="totpLabel">Or type this number at the kiosk</p>
+    <p class="totpCode" id="totpCode">— — — —</p>
+    <div class="totpBar"><div class="totpFill" id="totpFill"></div></div>
+    <p class="totpHint" id="totpHint">Changes every minute. One use only.</p>
+  </div>
+
   <!-- UNENROLLED: an explicit empty state, never a blank screen. -->
   <section id="view-unenrolled">
     <div class="panel">
@@ -148,6 +191,7 @@
         Point the camera at your tablet's QR code.
       </p>
     </div>
+
     <ul class="students" id="studentList"></ul>
     <button id="btn-scan-enrolled" class="primary">Scan tablet code</button>
   </section>
@@ -212,8 +256,46 @@ const VIEWS = ['unenrolled', 'enrolled', 'checking', 'result', 'settings'];
 let settingsOpen = false;
 
 function show(name) {
-  for (const v of VIEWS) $('view-' + v).hidden = v !== name;
+    for (const v of VIEWS) $('view-' + v).hidden = v !== name;
 }
+
+// --- the rotating code -----------------------------------------------------
+//
+// It changes on a wall clock, not on an app state change, so it is driven by
+// its own timer rather than by render(). render() only decides whether the
+// panel is visible at all.
+//
+// The secret stays inside the app's closure: app.totpNow() returns four
+// digits and a countdown, never the key.
+let totpTimer = null;
+
+function startTotp() {
+    if (totpTimer) return;
+    const tick = async () => {
+        const now = await app.totpNow();
+        const panel = $('totpPanel');
+        if (!now) {
+            panel.hidden = true;
+            return;
+        }
+        panel.hidden = false;
+        $('totpCode').textContent = now.code;
+        const pct = Math.max(0, Math.min(100, (now.secondsLeft / now.period) * 100));
+        $('totpFill').style.width = pct + '%';
+        $('totpHint').textContent =
+          now.secondsLeft <= 5 ? 'Almost expired. Wait for the next one.' : 'Changes every minute. One use only.';
+    };
+    void tick();
+    totpTimer = setInterval(tick, 1000);
+}
+
+function stopTotp() {
+    if (!totpTimer) return;
+    clearInterval(totpTimer);
+    totpTimer = null;
+    $('totpPanel').hidden = true;
+}
+
 
 function render(snap) {
   if (settingsOpen) { drawHeader(snap); return; }
@@ -224,13 +306,18 @@ function render(snap) {
 
   switch (snap.state) {
     case AppState.UNENROLLED:
+      stopTotp();
       show('unenrolled');
       break;
     case AppState.ENROLLED:
       drawStudentList(snap);
+      startTotp();
       show('enrolled');
       break;
     case AppState.CHECKING:
+      // The code stays up while the camera is open: the student may be
+      // reading it to type at the kiosk instead.
+      startTotp();
       show('checking');
       break;
     case AppState.RESULT:
@@ -238,11 +325,12 @@ function render(snap) {
       // size, and a hidden element reports clientWidth 0 -- which silently
       // rendered the response into the 300x150 default canvas, too small for the
       // kiosk to read. Order here is load-bearing.
+      startTotp();
       show('result');
       drawResult(snap);
       break;
     default:
-      show(hasAny ? 'enrolled' : 'unenrolled');
+      if (hasAny) { startTotp(); show('enrolled'); } else { stopTotp(); show('unenrolled'); }
   }
 }
 
@@ -273,7 +361,13 @@ function drawStudentList(snap) {
     const small = document.createElement('small');
     small.textContent = `LRN ${rec.lrn} · ${rec.section}`;
     b.appendChild(small);
-    b.onclick = () => { app.select(lrn); startScan(); };
+      // Selecting a student does NOT open the camera.
+      //
+      // It used to, which made the list a second way to start a scan and
+      // left the button below ("Scan tablet code") with nothing to do. It
+      // also broke the PIN factor: the student needs to SEE their rotating
+      // code, and a camera opening over it is not that.
+      b.onclick = () => { app.select(lrn); };
     li.appendChild(b);
     ul.appendChild(li);
   }

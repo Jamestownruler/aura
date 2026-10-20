@@ -11,7 +11,7 @@ export interface AttendanceRecord {
    * answering an HMAC challenge (see features/biometrics/qr). The column is
    * TEXT and the SF2 export writes it verbatim, so it round-trips unchanged.
    */
-  method: 'face' | 'palm' | 'qr';
+  method: 'face' | 'palm' | 'qr' | 'pin';
   confidence: number;
   verified: boolean;
 }

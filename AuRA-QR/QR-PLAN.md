@@ -1,7 +1,11 @@
 # AuRA QR — rotating per-student TOTP as a second factor
 
-Status: **PLAN — not started.** No code written. Companion to
-`docs/periocular-plan.md`; the biometric work there is independent.
+Status: **implemented**, and then deliberately changed. The plan below is the
+original one — a rotating TOTP shown as a QR and read by the kiosk's camera.
+What shipped is the same secret with a **different read-out**: the challenge/response
+QR (PWA-PLAN.md), plus a **typed 4-digit code** as a second way in. See
+§8 below for what changed and why. Companion to `docs/periocular-plan.md`; the
+biometric work there is independent.
 
 ## What this is
 
@@ -202,3 +206,49 @@ channel (§1) are agreed. Both change the design, not just the tuning.
 5. **Scope:** worth confirming this is a *demo differentiator* rather than a
    production control. As a demo it is strong; as the only gate for a child's
    attendance it is not defensible.
+
+---
+
+## 8. What actually shipped, and what changed
+
+The plan above proposed a rotating TOTP **shown as a QR and read by the
+kiosk's camera**. Two things happened to it.
+
+### The QR read-out became challenge/response
+
+A TOTP in a QR is a static-per-minute credential with a wide replay window.
+The shipped QR factor does not use it: the kiosk issues a fresh **nonce** and
+the phone answers with `HMAC(secret, nonce)`, so a captured code is worthless
+immediately. That is the design in PWA-PLAN.md, and it is strictly stronger
+than the TOTP-in-a-QR this plan described.
+
+### A typed code was added — the same secret, read out in digits
+
+The camera is still a camera. It fails on glare, angle, focus and cheap
+hardware. So the phone **also** shows the TOTP derived from the *same secret*,
+as four digits, and the student types it into the kiosk.
+
+- **One secret, two proofs.** No second enrolment, no second key. A learner
+  with a phone set up has both factors and proves the same thing either way.
+- **4 digits, 60s step, ±1 step of clock drift** — three live windows, so a
+  phone whose clock is a minute out still works.
+- **Replay protection.** The kiosk remembers the last time-step it accepted
+  for that learner and refuses a code from a step it has already used. A code
+  is good for one check-in, not for the whole minute it lives for.
+- **Lockout.** 10,000 possible codes is nothing to a machine, so five wrong
+  tries and then a one-minute wait that doubles each round, capped at fifteen
+  minutes. The counters live in the database (`pin_state`, migration v8) so a
+  restart does not wipe them.
+
+The rules live in `kikodector-master/src/features/biometrics/pin/pinRules.ts` —
+pure, no database, no React — and are exercised by
+`kikodector-master/tests/pin-factor.test.js`. The phone's code and the kiosk's
+expected code are checked against each other across the two implementations in
+`AuRA-QR/e2e/dev-qr.e2e.mjs`.
+
+### The honest cost
+
+A typed 4-digit code is weaker than a scanned QR response, and the research
+data says so: `method` is recorded as `pin`, separately from `qr`, so the two
+are never conflated in the analysis. The lockout is what makes it defensible
+at all, and it is the first thing to test on real hardware.
