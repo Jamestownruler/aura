@@ -117,7 +117,11 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
           </View>
 
           <Text style={styles.qrInstruction}>
-            On the student&apos;s phone: open the AuRA check-in app, choose &quot;Set up this phone&quot;, and scan the code.
+            On the student&apos;s phone: open the AuRA check-in app, tap &quot;Scan enrolment code&quot;, and point the
+            camera at this code.
+          </Text>
+          <Text style={styles.qrSubInstruction}>
+            Add the app to the home screen first. On iPhone, only an installed app keeps its enrolment.
           </Text>
 
           <Tactile
@@ -298,6 +302,14 @@ const makeStyles = (c: AppPalette) =>
       marginTop: 16,
       fontSize: 14,
       lineHeight: 20,
+      textAlign: 'center',
+      color: c.textSecondary,
+    },
+    qrSubInstruction: {
+      maxWidth: 340,
+      marginTop: 8,
+      fontSize: 13,
+      lineHeight: 18,
       textAlign: 'center',
       color: c.textSecondary,
     },
