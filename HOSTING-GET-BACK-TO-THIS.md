@@ -42,6 +42,22 @@ part, and it's the part most likely to surprise us.
 
 You need: the kiosk phone **and** one student phone.
 
+THE INSTALL FIX IS DEPLOYED. If you already added the icon before, **delete
+that icon first** — it was installed with the old start_url and will keep
+failing. Then:
+
+1. Delete the old AuRA icon from your home screen
+2. Open **https://aura-qr.pages.dev** in Chrome
+3. **⋮ menu → Install app** (it is there now — the app has real icons, which
+   is what Chrome requires before it will offer it)
+4. Launch it from the new icon
+
+On iPhone it is still **Share → Add to Home Screen**, which is the same thing
+on iOS — there is no separate install there.
+
+Do not skip step 1. The old icon points at `/index.html`, and that is the one
+that shows ERR_FAILED.
+
 ### 0. Optional: turn on the research server
 
 If you want the check-in records to reach this machine automatically instead of
