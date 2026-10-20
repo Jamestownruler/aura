@@ -26,9 +26,14 @@
 //   on activate. Getting this wrong is the classic PWA failure: the app serves
 //   last month's jsQR forever and no one can tell why a fix "didn't take".
 
-const VERSION = 'aura-qr-v4';
+const VERSION = 'aura-qr-v5';
 
 // Every file the app needs to boot and complete a check-in, offline.
+//
+// The icons are here for the install path, not the offline path: Chrome
+// fetches them when it evaluates the manifest, and a launcher that draws a
+// blank tile is a bad first impression. Cached, they are there on a cold
+// start with no network.
 const PRECACHE = [
   './',
   './index.html',
@@ -43,6 +48,10 @@ const PRECACHE = [
   './hmac-webcrypto.js',
   './vendor/jsQR.esm.js',
   './vendor/qrcode-generator.esm.js',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon.png',
 ];
 
 self.addEventListener('install', (event) => {

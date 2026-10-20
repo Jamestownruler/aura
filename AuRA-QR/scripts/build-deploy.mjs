@@ -54,8 +54,11 @@ const readPrecache = () => {
  *               call, and without it the app is online-only.
  *   _headers  - Cloudflare Pages cache rules. Absent, the deployment still
  *               works, but sw.js gets CDN-cached and updates never land.
+ *   _redirects - Cloudflare Pages routing rules. Absent, /index.html 308s to
+ *               /, which breaks an installed web app whose start_url is
+ *               ./index.html (the launcher gets ERR_FAILED).
  */
-const EXTRA = ['sw.js', '_headers'];
+const EXTRA = ['sw.js', '_headers', '_redirects'];
 
 /** Present in pwa/ but deliberately NOT shipped. Listed so drift is visible. */
 const TEST_ONLY = ['selftest.html', 'vectors.js'];

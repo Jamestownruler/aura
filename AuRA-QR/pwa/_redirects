@@ -1,0 +1,23 @@
+# Cloudflare Pages redirects / rewrites.
+#
+# WHY THIS FILE EXISTS
+#   Cloudflare Pages answers /index.html with a 308 redirect to /. That is
+#   harmless in a browser tab, but it breaks an INSTALLED web app whose
+#   start_url was captured as ./index.html: the launcher asks for that exact
+#   URL and the redirect fails, so tapping the icon gives "This site can't be
+#   reached / ERR_FAILED" instead of the app.
+#
+#   The manifest's start_url is now "./" so a fresh install asks for the root
+#   and never sees this. But an app installed before that change still asks
+#   for /index.html, and any link or bookmark to /index.html does too, so the
+#   path has to work on its own.
+#
+#   The status code 200 is the whole point: this is a REWRITE, not a redirect.
+#   The browser gets the root document with a 200 and the URL stays
+#   /index.html. No redirect is issued, so there is nothing for a launcher to
+#   fail on.
+#
+# Note: rules here are not applied to requests served by Pages Functions, so
+# /api/push and /api/records are unaffected.
+
+/index.html / 200
