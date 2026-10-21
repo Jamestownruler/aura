@@ -175,12 +175,20 @@ export const nextStateAfterFailure = (state: PinState, nowMs: number): PinState 
   if (fails < PIN_MAX_FAILS) {
     return { ...state, fails, lockedUntil: 0 };
   }
-  const lockoutMs = Math.min(state.lockoutMs * 2, PIN_MAX_LOCKOUT_MS);
+  // THIS lockout lasts state.lockoutMs; the NEXT one is double.
+  //
+  // It used to double FIRST and then serve the doubled value, which made the
+  // first lockout two minutes instead of one - the whole sequence was shifted
+  // by a doubling. The spec is "5 tries, then 1 min, then doubling", and a
+  // test written against the code instead of against the spec is what let it
+  // through.
+  const lockoutMs = state.lockoutMs;
+  const nextLockoutMs = Math.min(lockoutMs * 2, PIN_MAX_LOCKOUT_MS);
   return {
     lastCounter: state.lastCounter,
     fails: 0,
     lockedUntil: nowMs + lockoutMs,
-    lockoutMs,
+    lockoutMs: nextLockoutMs,
   };
 };
 

@@ -145,8 +145,15 @@ check('a code is four characters long', String(kioskCode(timeStep(NOW))).length 
 
   state = nextStateAfterFailure(state, nowMs);
   const locked = lockoutRemainingMs(state, nowMs);
-  check(`the ${PIN_MAX_FAILS}th attempt locks the learner out`, locked === PIN_FIRST_LOCKOUT_MS * 2,
-    `${locked}ms`);
+  // THE SPEC, not whatever the code happens to do: "5 tries, then 1 min, then
+  // doubling". The FIRST lockout is one minute.
+  //
+  // This assertion used to read PIN_FIRST_LOCKOUT_MS * 2, which is how the
+  // off-by-one-doubling bug survived: the test was written against the code
+  // instead of against the rule, and a test that agrees with the code is not
+  // a test.
+  check(`the ${PIN_MAX_FAILS}th attempt locks the learner out`, locked === PIN_FIRST_LOCKOUT_MS,
+    `${locked}ms (expected ${PIN_FIRST_LOCKOUT_MS}ms)`);
   // The round resets when the lockout starts: the next chance the learner
   // gets is a fresh set of tries, not the leftovers of this one. The SERVICE
   // reports 0 tries while locked, because "tries left" is meaningless then.
@@ -161,7 +168,7 @@ check('a code is four characters long', String(kioskCode(timeStep(NOW))).length 
   // delay, not a ban, and it must not eat a legitimate student's turn. The
   // code is the one for the step AT THAT MOMENT, because the old one has
   // rolled out of the window by then.
-  const laterMs = nowMs + PIN_FIRST_LOCKOUT_MS * 2 + 1000;
+  const laterMs = nowMs + PIN_FIRST_LOCKOUT_MS + 1000;
   const laterSeconds = Math.floor(laterMs / 1000);
   const after = checkPinCode(kioskCode(timeStep(laterSeconds)), kioskCode, state, laterMs);
   check('the code works again once the lockout has passed', after.ok === true,
@@ -172,18 +179,36 @@ check('a code is four characters long', String(kioskCode(timeStep(NOW))).length 
   // The lockout doubles each round, so a machine grinding through 10,000 codes
   // gets five tries a minute at first and one every quarter of an hour soon
   // after. It is also capped, so it cannot grow without bound.
+  //
+  // THE SEQUENCE, AS SPECIFIED: one minute, then doubling, capped at fifteen.
+  // This records the duration ACTUALLY SERVED each round, not the value the
+  // state carries for the next one - reading the wrong one is how the
+  // off-by-one-doubling went unnoticed.
   let state = { ...INITIAL_PIN_STATE };
   const nowMs = NOW * 1000;
-  const lengths = [];
+  const served = [];
   for (let round = 0; round < 6; round++) {
     for (let i = 0; i < PIN_MAX_FAILS; i++) state = nextStateAfterFailure(state, nowMs);
-    lengths.push(state.lockoutMs);
+    served.push(lockoutRemainingMs(state, nowMs));
   }
-  const grows = lengths.every((len, i) => i === 0 || len >= lengths[i - 1]);
-  check('the lockout never shrinks', grows, lengths.join(', '));
-  check('the lockout is capped', Math.max(...lengths) <= 15 * 60_000, `${Math.max(...lengths)}ms`);
+
+  const expected = [
+    60_000,
+    120_000,
+    240_000,
+    480_000,
+    900_000,
+    900_000,
+  ];
+  check('the lockout is 1 minute, then doubles, capped at 15',
+    JSON.stringify(served) === JSON.stringify(expected),
+    `served ${served.join(', ')}`);
+
+  const grows = served.every((len, i) => i === 0 || len >= served[i - 1]);
+  check('the lockout never shrinks', grows, served.join(', '));
+  check('the lockout is capped', Math.max(...served) <= 15 * 60_000, `${Math.max(...served)}ms`);
   check('the lockout grows at least twice overall',
-    lengths[lengths.length - 1] >= PIN_FIRST_LOCKOUT_MS * 4);
+    served[served.length - 1] >= PIN_FIRST_LOCKOUT_MS * 4);
 }
 
 {

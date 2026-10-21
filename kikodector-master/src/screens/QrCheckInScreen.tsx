@@ -15,7 +15,7 @@ import { BackButton } from '../components/ui/BackButton';
 import { Avatar } from '../components/ui/Avatar';
 import { QrCodeView } from '../features/biometrics/qr/QrCode';
 import { qrFactorService, type QrChallenge } from '../features/biometrics/qr/qrFactorService';
-import { decodePayload } from '../features/biometrics/qr/qrPayloads';
+import { decodePayload, normaliseLrn } from '../features/biometrics/qr/qrPayloads';
 import { decodeLuma } from '../features/biometrics/qr/qrDecode';
 import { haptic } from '../utils/haptics';
 import type { Student } from '../types/attendance';
@@ -39,8 +39,25 @@ import type { Student } from '../types/attendance';
  * student was it" is exactly the wrong thing to write next to a stranger.
  */
 
-/** Decode at most this often; jsQR over a full frame is not free. */
-const DECODE_INTERVAL_MS = 150;
+/**
+ * Decode at most this often; jsQR over a full frame is not free.
+ *
+ * THE UNIT IS NANOSECONDS, AND GETTING IT WRONG WAS A REAL BUG.
+ *   `Frame.timestamp` is the raw CameraX `ImageInfo.timestamp` - NANOSECONDS.
+ *   (The photo path in the same library divides the very same field by
+ *   1_000_000_000 to get seconds; the frame path does not.) So a nanosecond
+ *   delta compared against a MILLISECOND constant is never below it: at 30fps
+ *   the delta is ~16,000,000, which is never < 150.
+ *
+ *   The throttle therefore NEVER FIRED. Every camera frame ran a full
+ *   lumaToRgba + downscale + jsQR decode - about thirty scans a second on the
+ *   JS thread, which is also the UI thread. The preview would judder and the
+ *   app would feel like it was hanging, and the constant's own comment
+ *   ("jsQR over a full frame is not free") was the only thing saying so.
+ *
+ *   So the interval is expressed in the same unit as the value it compares.
+ */
+const DECODE_INTERVAL_NS = 150 * 1_000_000;
 
 export interface QrCheckInResult {
   matched: boolean;
@@ -60,7 +77,15 @@ export function QrCheckInScreen({ student, onBack, onResult }: QrCheckInScreenPr
   const styles = useMemo(() => makeStyles(colors), [colors]);
   const { width } = useWindowDimensions();
 
-  const lrn = student.lrn || student.id;
+  // The LRN is NORMALISED ONCE, HERE.
+  //
+  // The phone's payload carries a digits-stripped LRN (the payload schema
+  // normalises it), and the secret is stored under a normalised key. So the
+  // comparison against the roster's LRN has to be between two normalised
+  // values - otherwise a roster LRN with a stray space or a hyphen would make
+  // every legitimate response read as "for a different student", and the
+  // enrolment would be invisible on the screen.
+  const lrn = normaliseLrn(student.lrn || student.id);
   const firstName = student.name.split(',')[0].trim();
 
   const [phase, setPhase] = useState<Phase>('show');
@@ -86,6 +111,16 @@ export function QrCheckInScreen({ student, onBack, onResult }: QrCheckInScreenPr
   const setBusyRef = useCallback((next: boolean) => {
     busyRef.current = next;
     setInFlight(next);
+    // ONE FLAG, NOT TWO.
+    //
+    // `busy` (the camera's isActive and the Back button's disabled state) and
+    // `busyRef` (the decode pause) were separate, and `setBusy(false)` was
+    // NEVER called. So once a verification started, the camera stayed stopped
+    // and Back stayed disabled - and "Scan again" only cleared the decode
+    // pause, so it did not restart the camera. It was unreachable today
+    // (every terminal result navigates away), but it is a dead end waiting
+    // for the day the parent keeps the screen mounted.
+    setBusy(next);
   }, []);
 
   useEffect(() => {
@@ -146,12 +181,17 @@ export function QrCheckInScreen({ student, onBack, onResult }: QrCheckInScreenPr
       // A response for a DIFFERENT learner must never be accepted, and the
       // logcat line must not name them either.
       if (responseLrn !== lrn) {
+        // NO NAME. The LRNs are enough to diagnose this - which learner was
+        // expected, and whose phone answered - and a name here would say
+        // "a stranger was trying to check in as <this child>" next to a
+        // stranger who is standing right there. The rule is in this file's
+        // own header; the guard checks it.
         console.warn(
-          `QR 1:1: selected=${student.name} expected_lrn=${lrn} scanned_lrn=${responseLrn} ` +
+          `QR 1:1: expected_lrn=${lrn} scanned_lrn=${responseLrn} ` +
             `nonce=${challenge.nonce} resp=${resp} match=false reason=wrong-student`
         );
         haptic.error();
-        setBusy(true);
+        setBusyRef(true);
         onResult({ matched: false, reason: 'That response is for a different student.' });
         return;
       }
@@ -165,7 +205,7 @@ export function QrCheckInScreen({ student, onBack, onResult }: QrCheckInScreenPr
                 `resp=${resp} match=true`
             );
             haptic.success();
-            setBusy(true);
+            setBusyRef(true);
             setStatus('Verified.');
             onResult({ matched: true, reason: '' });
             return;
@@ -175,13 +215,13 @@ export function QrCheckInScreen({ student, onBack, onResult }: QrCheckInScreenPr
             `QR 1:1: nonce=${challenge.nonce} resp=${resp} match=false reason=bad-response`
           );
           haptic.error();
-          setBusy(true);
+          setBusyRef(true);
           onResult({ matched: false, reason: 'That code did not verify. Try again.' });
         })
         .catch((error: unknown) => {
           console.warn('QR verify failed:', error);
           haptic.error();
-          setBusy(true);
+          setBusyRef(true);
           onResult({ matched: false, reason: 'Could not verify that code.' });
         });
     },
@@ -205,12 +245,20 @@ export function QrCheckInScreen({ student, onBack, onResult }: QrCheckInScreenPr
         decodeWidth: 640,
       });
       if (!text) return;
+      // DO NOT PAUSE THE WORKLET BEFORE THE CHALLENGE IS KNOWN.
+      //
+      // The pause is set here and cleared in the handlers, so pausing for a
+      // frame we then decline to handle wedges the screen for good: busyRef
+      // stays true and `paused` stays true, so every later frame is dropped
+      // and the kiosk never scans again. The challenge is a database and
+      // Keystore read issued on mount, and the camera needs a few hundred ms
+      // to start - so a frame CAN arrive before it is ready.
+      if (!challenge) return;
       setBusyRef(true);
       handlePayload(text);
     },
-    [handlePayload, setBusyRef]
+    [challenge, handlePayload, setBusyRef]
   );
-
   const onFrame = useCallback(
     (frame: Frame) => {
       'worklet';
@@ -221,7 +269,7 @@ export function QrCheckInScreen({ student, onBack, onResult }: QrCheckInScreenPr
         frame.dispose();
         return;
       }
-      if (frame.timestamp - lastScanAt.value < DECODE_INTERVAL_MS) {
+      if (frame.timestamp - lastScanAt.value < DECODE_INTERVAL_NS) {
         frame.dispose();
         return;
       }
@@ -239,7 +287,21 @@ export function QrCheckInScreen({ student, onBack, onResult }: QrCheckInScreenPr
       }
       const y = planes[0];
       try {
-        runOnJS(handlePayloadFromFrame)(y.getPixelBuffer(), y.width, y.height, y.bytesPerRow);
+        // THE BUFFER MUST BE COPIED, HERE, BEFORE THE FRAME IS DISPOSED.
+        //
+        // `getPixelBuffer()` on Android returns a VIEW over the CameraX
+        // ImageProxy plane, not a copy. `runOnJS` only SCHEDULES the JS call,
+        // and `frame.dispose()` closes the ImageProxy and hands that memory
+        // straight back to CameraX's pool - so the JS thread would decode a
+        // buffer that the next camera frame is already overwriting.
+        //
+        // The copy is made HERE, on the worklet, on the frames that are
+        // actually going to be decoded. The throttle above means that is at
+        // most seven copies a second, not thirty.
+        const source = new Uint8Array(y.getPixelBuffer());
+        const copy = new Uint8Array(source.byteLength);
+        copy.set(source);
+        runOnJS(handlePayloadFromFrame)(copy.buffer, y.width, y.height, y.bytesPerRow);
       } catch {
         // A frame that cannot be read is not fatal — the next one may be. No
         // console.warn here: worklet logging on every frame would flood logcat.

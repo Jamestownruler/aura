@@ -28,7 +28,7 @@
 
 import { dbService } from '../../../services/db';
 import { totpAtCounter } from '../qr/hmacSha1';
-import { isValidSecret } from '../qr/qrPayloads';
+import { isValidSecret, normaliseLrn } from '../qr/qrPayloads';
 import {
   INITIAL_PIN_STATE,
   PIN_DIGITS,
@@ -54,9 +54,19 @@ export interface PinVerifyResult {
   attemptsLeft: number;
 }
 
-/** Read the learner's counters, or the initial state for a learner we have never seen. */
+/**
+ * Read the learner's counters, or the initial state for a learner we have never
+ * seen.
+ *
+ * THE LRN IS NORMALISED HERE, ONCE, FOR EVERY CALL.
+ *   The `qr_secrets` and `pin_state` keys are digits-stripped, because
+ *   qrFactorService.enrol() normalises before it writes. Every lookup here has
+ *   to normalise too, or a roster LRN with a stray space would find no
+ *   secret - and the student would be told, wrongly, that they had no phone
+ *   set up.
+ */
 const readState = async (lrn: string): Promise<PinState> => {
-  const row = await dbService.getPinState(lrn);
+  const row = await dbService.getPinState(normaliseLrn(lrn));
   if (!row) return { ...INITIAL_PIN_STATE };
   return {
     lastCounter: row.lastCounter,
@@ -69,7 +79,7 @@ const readState = async (lrn: string): Promise<PinState> => {
 export const pinFactorService = {
   /** True when the learner has a secret, which is what the PIN factor needs. */
   async hasFactor(lrn: string): Promise<boolean> {
-    const secret = await dbService.getQrSecret(lrn);
+    const secret = await dbService.getQrSecret(normaliseLrn(lrn));
     return Boolean(secret);
   },
 
@@ -97,9 +107,10 @@ export const pinFactorService = {
    *               pure and testable
    */
   async verify(lrn: string, code: string, nowMs: number = Date.now()): Promise<PinVerifyResult> {
-    const state = await readState(lrn);
+    const key = normaliseLrn(lrn);
+    const state = await readState(key);
 
-    const secret = await dbService.getQrSecret(lrn);
+    const secret = await dbService.getQrSecret(key);
     if (!secret || !isValidSecret(secret)) {
       return {
         matched: false,
@@ -118,7 +129,7 @@ export const pinFactorService = {
     );
 
     if (attempt.ok) {
-      await dbService.setPinState(lrn, nextStateAfterSuccess(state, attempt.counter));
+      await dbService.setPinState(key, nextStateAfterSuccess(state, attempt.counter));
       return { matched: true, reason: '', lockedForMs: 0, attemptsLeft: PIN_MAX_FAILS };
     }
 
@@ -145,10 +156,16 @@ export const pinFactorService = {
       };
     }
 
-    const next = nextStateAfterFailure(state, Date.now());
-    await dbService.setPinState(lrn, next);
+    // ONE CLOCK, EVERYWHERE. The lock CHECK used the injected nowMs, but the
+    // deadline that got WRITTEN and the countdown that got SHOWN came from
+    // Date.now(). With the default they are the same instant, so nothing was
+    // visibly wrong - but the parameter exists to be injected, and a caller
+    // that injected a different clock would have the lockout expire at a
+    // moment unrelated to the decision that made it.
+    const next = nextStateAfterFailure(state, nowMs);
+    await dbService.setPinState(key, next);
     const remaining = attemptsLeft(next);
-    const locked = next.lockedUntil > Date.now();
+    const locked = next.lockedUntil > nowMs;
     return {
       matched: false,
       reason: locked
@@ -165,7 +182,7 @@ export const pinFactorService = {
           // So the lockout message says what to do about it.
           'Too many wrong codes. Wait a moment. If this keeps happening, ask your teacher to set your phone up again.'
         : `That code is not right. ${remaining} ${remaining === 1 ? 'try' : 'tries'} left.`,
-      lockedForMs: lockoutRemainingMs(next, Date.now()),
+      lockedForMs: lockoutRemainingMs(next, nowMs),
       attemptsLeft: remaining,
     };
   },

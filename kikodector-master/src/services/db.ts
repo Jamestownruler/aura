@@ -701,6 +701,11 @@ export const dbService = {
     // Delete the learner's QR factor too. "Delete student data" must be true
     // for the QR factor the same way it is for the tombstoned biometrics.
     await db.runAsync('DELETE FROM qr_secrets WHERE lrn = ?', lrn);
+    // And the PIN factor's state. It is keyed by the same LRN, and it holds
+    // the replay counter and the lockout - so leaving it behind meant the
+    // wipe was not a wipe, and a deleted learner's LRN still sat in the
+    // database.
+    await db.runAsync('DELETE FROM pin_state WHERE lrn = ?', lrn);
   },
 
   /**
@@ -712,6 +717,10 @@ export const dbService = {
     const db = await getDb();
     await db.runAsync('DELETE FROM students');
     await db.runAsync('DELETE FROM qr_secrets');
+    // The PIN factor's state as well. A wipe that leaves the replay counters
+    // and the lockouts behind is not a wipe: the LRNs are still in the
+    // database, and a re-enrolled student would start locked out.
+    await db.runAsync('DELETE FROM pin_state');
     for (const student of LOCAL_STUDENTS) {
       await db.runAsync(
         'INSERT INTO students_deleted (lrn, deleted_at) VALUES (?, ?) ON CONFLICT(lrn) DO NOTHING',
@@ -1009,6 +1018,11 @@ export const dbService = {
   async deleteQrSecret(lrn: string): Promise<void> {
     const db = await getDb();
     await db.runAsync('DELETE FROM qr_secrets WHERE lrn = ?', lrn);
+    // The PIN factor rides on this secret, so its state goes with it. Leaving
+    // the replay counter behind would mean a re-enrolled learner started with
+    // a step already used, and a locked-out learner stayed locked out after
+    // the teacher removed the enrolment.
+    await db.runAsync('DELETE FROM pin_state WHERE lrn = ?', lrn);
   },
 
   /**

@@ -1,5 +1,5 @@
 import { AlertTriangle, Check, KeyRound, Smartphone } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton } from '../components/ui/BackButton';
@@ -9,7 +9,7 @@ import type { AppPalette } from '../constants/theme';
 import { QrCodeView } from '../features/biometrics/qr/QrCode';
 import { qrFactorService } from '../features/biometrics/qr/qrFactorService';
 import type { QrEnrolment } from '../features/biometrics/qr/qrFactorService';
-import type { Section } from '../features/biometrics/qr/qrPayloads';
+import { normaliseLrn, type Section } from '../features/biometrics/qr/qrPayloads';
 import { useAppColors } from '../theme/ThemeContext';
 import { haptic } from '../utils/haptics';
 
@@ -45,6 +45,9 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
   const [issued, setIssued] = useState<QrEnrolment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [enrolledLrns, setEnrolledLrns] = useState<Set<string>>(new Set());
+  // A ref, not state: the guard has to be true the instant the tap lands, not
+  // after a render. Two taps in one frame both read the same state.
+  const startingRef = useRef(false);
 
   // Presence is read once per mount: re-enrolling rotates the secret, so the
   // list must not claim "already set up" for a student whose code is now gone.
@@ -65,6 +68,16 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
 
   const start = useCallback(
     async (student: QrEnrollStudent) => {
+      // ONE ENROLMENT AT A TIME.
+      //
+      // Two taps inside the ~100ms database round-trip ran two concurrent
+      // enrolments: two secrets generated, two writes to qr_secrets, and a
+      // code on screen whose secret had already been superseded. Any student
+      // who scanned the FIRST code ended up with a phone that could never
+      // check in again, while the roster said "Enrolled" - a broken
+      // enrolment with no way to see it.
+      if (startingRef.current) return;
+      startingRef.current = true;
       haptic.select();
       try {
         const enrolment = await qrFactorService.enrol({
@@ -78,6 +91,8 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
       } catch (cause) {
         console.error('Failed to enrol phone:', cause);
         setError(cause instanceof Error ? cause.message : 'Could not create a code for this student.');
+      } finally {
+        startingRef.current = false;
       }
     },
     [],
@@ -113,7 +128,8 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
       await qrFactorService.revoke(student.lrn);
       setEnrolledLrns((current) => {
         const next = new Set(current);
-        next.delete(student.lrn);
+        // The DB keys are digits-stripped, so the local set has to match.
+        next.delete(normaliseLrn(student.lrn));
         return next;
       });
       haptic.success();
@@ -224,7 +240,7 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
               showsVerticalScrollIndicator={false}
             >
               {students.map((student) => {
-                const has = enrolledLrns.has(student.lrn);
+                const has = enrolledLrns.has(normaliseLrn(student.lrn));
                 return (
                   <View key={student.lrn} style={styles.row}>
                     {/*

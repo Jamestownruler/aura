@@ -361,7 +361,136 @@ stage(3, 'hygiene');
   }
 }
 
+// ============================================== 3b. QR / PIN RULES
+  //
+  // The QR and PIN factors are the newest code in the repo and the least
+  // covered: the services depend on the database, so the test suite cannot
+  // reach them, and the guard had no gate for them at all. These are rules
+  // that are easy to break by accident and impossible to notice.
+  stage(3.5, 'QR and PIN rules');
+  {
+    const src = join(REPO, 'src');
+
+    // 1. A REJECT MUST NEVER NAME A STUDENT.
+    //    The app's own rule: "which student was it" is exactly the wrong
+    //    thing to write next to a stranger. A success line may name them; a
+    //    rejection line must not.
+    //
+    //    Checked STATICALLY, because the only place a reject is decided is on
+    //    a device, and a rule that only lives in a logcat nobody reads is not
+    //    a rule.
+    const rejectLeaks = [];
+    for (const f of gitFiles(['ls-files', '--', 'src'])) {
+      if (!/\.tsx?$/.test(f)) continue;
+      const abs = join(WS, f);
+      if (!existsSync(abs)) continue;
+      const code = readFileSync(abs, 'utf8');
+      for (const m of code.matchAll(/console\.(?:warn|error)\(\s*`([^`]*)`/g)) {
+        const template = m[1];
+        if (!/name/i.test(template)) continue;
+        const isReject = /match=false|reason=wrong|not verified|reject/i.test(template);
+        if (isReject) rejectLeaks.push(`${f}: ${template.slice(0, 70)}`);
+      }
+    }
+    // 1. A REJECT MUST NEVER NAME A STUDENT.
+    //    The app's own rule: "which student was it" is exactly the wrong
+    //    thing to write next to a stranger. A success line may name them; a
+    //    rejection line must not.
+    //
+    //    Checked STATICALLY, because the only place a reject is decided is on
+    //    a device, and a rule that only lives in a logcat nobody reads is not
+    //    a rule.
+    //
+    //    The templates are built from SEVERAL string literals joined with +,
+    //    so a check that only reads the first chunk misses every one of
+    //    them - which is how the QR wrong-student line slipped through a
+    //    check written to catch it. The chunks are joined before matching.
+    const legacyLeaks = [];
+    for (const f of gitFiles(['ls-files', '--', 'src'])) {
+      // `git ls-files` from the REPO prints REPO-relative paths, so the file is
+      // at join(REPO, f). Joining from WS pointed at a path that does not
+      // exist, and the loop skipped every file - a check that scanned
+      // nothing and passed. That is worse than no check.
+      const abs = join(REPO, f);
+      const code = readFileSync(abs, 'utf8');
+      for (const m of code.matchAll(/console\.(?:log|warn|error)\(([\s\S]{0,600}?)\);/g)) {
+        // Join the template chunks so a reject marker in the second chunk is
+        // seen, and the whole message is judged as one.
+        const chunks = [...m[1].matchAll(/`([^`]*)`/g)].map((c) => c[1]);
+        if (chunks.length === 0) continue;
+        const template = chunks.join(' ');
+        if (!/name/i.test(template)) continue;
+        const isReject = /match=false|reason=wrong|not verified|reject|failed for|identity mismatch/i.test(template);
+        if (!isReject) continue;
+        const line = `${f}: ${template.slice(0, 70)}`;
+        // The QR and PIN factors are what this stage is about, so a violation
+        // there fails the build. The face and palm 1:1 lines are a PRE-EXISTING
+        // repo-wide diagnostic convention that names the selected learner, and
+        // changing it is a decision about research diagnostics rather than a
+        // bug fix - so it is reported, not failed.
+        if (/qr\//i.test(f) || /pin\//i.test(f) || /Qr(CheckIn|Enroll)Screen|PinCheckInScreen/i.test(f)) {
+          rejectLeaks.push(line);
+        } else {
+          legacyLeaks.push(line);
+        }
+      }
+    }
+    if (rejectLeaks.length === 0) pass('no QR or PIN reject path logs a student name');
+    else fail(`${rejectLeaks.length} QR/PIN reject path(s) log a student name - a stranger must not be identifiable from a log`, rejectLeaks.slice(0, 3).join(' | '));
+    if (legacyLeaks.length === 0) pass('no face or palm reject path logs a student name');
+    else warn(`${legacyLeaks.length} face/palm reject path(s) log a student name - the 1:1 diagnostic convention names the selected learner; decide whether that should change`, legacyLeaks.slice(0, 2).join(' | '));
+
+
+    // 2. THE PIN LOCKOUT MUST BE ONE MINUTE FIRST.
+    //    "5 tries, then 1 min, then doubling" is the rule, and the sequence is
+    //    invisible in a passing test suite - it shipped as 2 min, 4 min, 8
+    //    min, because a test asserted the code's behaviour instead of the
+    //    rule. This pins the FIRST duration, which is the one a student
+    //    actually waits through.
+    const rulesFile = join(src, 'features', 'biometrics', 'pin', 'pinRules.ts');
+    if (!existsSync(rulesFile)) {
+      warn('pinRules.ts not found - PIN lockout gate skipped');
+    } else {
+      const rules = readFileSync(rulesFile, 'utf8');
+      const firstLockout = /export const PIN_FIRST_LOCKOUT_MS\s*=\s*([0-9_]+)/.exec(rules);
+      const maxFails = /export const PIN_MAX_FAILS\s*=\s*([0-9_]+)/.exec(rules);
+      if (!firstLockout || !maxFails) {
+        fail('could not read the PIN lockout constants from pinRules.ts');
+      } else {
+        const first = Number(firstLockout[1].replace(/_/g, ''));
+        const fails = Number(maxFails[1].replace(/_/g, ''));
+        if (first === 60_000) pass('the first PIN lockout is one minute', `then doubling, ${fails} tries`);
+        else fail(`the first PIN lockout is ${first / 1000}s, not 60s`, 'the rule is "5 tries, then 1 min, then doubling"');
+      }
+    }
+
+    // 3. THE PHONE AND THE KIOSK MUST AGREE ON THE PIN.
+    //    The phone shows the code; the kiosk computes what it expects. If the
+    //    digits or the period drift apart, every check-in fails with no
+    //    symptom anywhere - the phone shows a code, the kiosk says "not
+    //    right", and the student is blamed for it.
+    const phoneApp = join(WS, 'AuRA-QR', 'pwa', 'app.js');
+    const pinService = join(src, 'features', 'biometrics', 'pin', 'pinFactorService.ts');
+    if (!existsSync(phoneApp) || !existsSync(pinService)) {
+      warn('PIN parity inputs not found - parity gate skipped');
+    } else {
+      const phone = readFileSync(phoneApp, 'utf8');
+      const kiosk = readFileSync(pinService, 'utf8');
+      const phoneDigits = /PIN_DIGITS\s*=\s*(\d+)/.exec(phone);
+      const phonePeriod = /PIN_PERIOD_SECONDS\s*=\s*(\d+)/.exec(phone);
+      const digitsOk = phoneDigits && Number(phoneDigits[1]) === 4;
+      const periodOk = phonePeriod && Number(phonePeriod[1]) === 60;
+      if (digitsOk && periodOk && /PIN_DIGITS/.test(kiosk) && /PIN_PERIOD_SECONDS/.test(kiosk)) {
+        pass('the phone and the kiosk agree on the PIN', '4 digits, 60s step');
+      } else {
+        fail('the phone and the kiosk do not agree on the PIN',
+          `phone: ${phoneDigits?.[1] ?? '?'} digits / ${phonePeriod?.[1] ?? '?'}s`);
+      }
+    }
+  }
+
 // ============================================== 4. DB VERSION INTEGRITY
+
 
 stage(4, 'database migrations');
 

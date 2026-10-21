@@ -213,6 +213,97 @@ in `check.js` are wall-clock sensitive and one of them timed out.
 noise.** Before blaming the code, check what else was running. And do not run
 an Android build and the e2e suite at the same time.
 
+### 4.8 The QR scan throttle never fired — nanoseconds against milliseconds
+
+`Frame.timestamp` is the raw CameraX `ImageInfo.timestamp`: **nanoseconds**.
+The photo path in the same library divides the identical field by 1e9 to get
+seconds; the frame path does not. The screen compared a nanosecond delta
+against a **millisecond** constant (150), so the delta was never below it —
+at 30fps it is ~16,000,000.
+
+The throttle therefore never fired. Every camera frame ran a full
+`lumaToRgba` + downscale + jsQR decode — about **thirty scans a second on the
+JS thread, which is also the UI thread**. The preview would judder and the
+app would feel like it was hanging, and the constant's own comment ("jsQR
+over a full frame is not free") was the only thing saying so.
+
+**Lesson: a unit mismatch makes a guard unreachable, and the symptom shows up
+as "the app feels slow" rather than as a wrong value.**
+
+### 4.9 The camera buffer was decoded after the frame that owned it was disposed
+
+`getPixelBuffer()` on Android returns a **view over the CameraX ImageProxy
+plane**, not a copy. `runOnJS` only *schedules* the JS call, and
+`frame.dispose()` closes the ImageProxy and hands that memory back to
+CameraX's pool — so the JS thread decoded a buffer the next frame was
+already overwriting.
+
+**Lesson: a scheduled hand-off and a disposed resource are the same bug.** The
+copy now happens in the worklet, on the frames that are actually being
+decoded — which the throttle above bounds to seven a second.
+
+### 4.10 A frame that arrived before the challenge wedged the screen
+
+The decode pause was set before the `if (!challenge) return` check. The
+challenge is a database and Keystore read issued on mount, and the camera
+needs a few hundred ms to start, so a frame *can* arrive first. The pause
+stayed set, so every later frame was dropped and the kiosk never scanned
+again.
+
+**Lesson: a pause that is only cleared on some paths is a wedge.** The
+"is the thing I need ready?" check goes first.
+
+### 4.11 `busy` and `busyRef` were two flags, and `setBusy(false)` was never called
+
+`busy` drove the camera's `isActive` and the Back button's disabled state;
+`busyRef` drove the decode pause. `setBusyRef` never touched `busy`, and
+`setBusy(false)` appeared nowhere — so "Scan again" cleared the decode pause
+but left the camera stopped and Back disabled.
+
+**Lesson: two flags for one concept will drift.** They are one flag now.
+
+### 4.12 The LRN was normalised in one factor and not the other
+
+`qrFactorService` normalises the LRN before every database call; the PIN
+factor and the QR screen's identity check did not. A roster LRN with a stray
+space would enrol fine (the secret is written under the clean key) and then
+be permanently un-findable — the student told they had no phone set up, and
+every legitimate response rejected as "for a different student".
+
+**Lesson: normalise once, at the boundary, and use the normalised value
+everywhere.** It is now done at the top of the screen and the service.
+
+### 4.13 "Delete student data" was not a delete
+
+`deleteStudent` and `deleteAllStudents` removed the learner and their QR
+secret but left the `pin_state` row — the LRN, the replay counter and the
+lockout. The wipe was not a wipe, and a deleted learner's LRN was still in
+the database.
+
+**Lesson: a wipe is only a wipe if every table is covered.** The new tables
+are now in the same transaction as the rest.
+
+### 4.14 A test written against the code instead of against the rule
+
+The PIN lockout shipped as 2 minutes, then 4, then 8 — a whole sequence
+shifted by one doubling. The test asserted `PIN_FIRST_LOCKOUT_MS * 2`, so it
+agreed with the bug.
+
+**Lesson: a test that asserts what the code does is not a test.** The
+assertions are now written as the rule ("5 tries, then 1 min, then doubling")
+and the guard pins the first duration, which is the one a student waits
+through.
+
+### 4.15 The guard's own new check scanned nothing
+
+The first version of the reject-name check joined `WS` with a path that
+`git ls-files` prints relative to the **repo**, so the file did not exist, the
+loop skipped every file, and the check passed. It was a green check over
+zero files — worse than no check.
+
+**Lesson: a check that cannot fail is not a check.** It now fails, and it
+found the bug it was written for.
+
 ---
 
 ## 5. Getting it onto a phone
