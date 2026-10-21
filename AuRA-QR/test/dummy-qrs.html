@@ -171,6 +171,7 @@
            placeholder="1234" spellcheck="false" autocomplete="off">
     <button id="pinVerify">Check the number</button>
     <div class="verdict" id="pinVerdict"></div>
+    <p class="hint" id="expected"></p>
     <p style="margin-top:12px"><button class="ghost" id="regen">New codes</button></p>
   </div>
 </div>
@@ -202,13 +203,22 @@ let secret = '';
 let nonce = '';
 
 /**
- * The codes live in the URL fragment, so a reload keeps the SAME secret.
+ * The codes live in the URL fragment AND in localStorage, so a reload - and
+ * a fresh open, and a new tab - keeps the SAME secret.
  *
- * That matters for the camera leg: the answer QR the phone produces has to
- * verify against the secret the page is holding, and the page is reloaded
- * between the two steps. A fragment is not sent to the server, and this is a
- * throwaway dev secret, so it costs nothing to put it there.
+ * THAT MATTERS MORE THAN IT SOUNDS. The secret is the link between the two
+ * halves: the phone holds one from the moment it is enrolled, and the page
+ * holds one it mints. If the page mints a NEW secret every time it is opened,
+ * the phone is instantly holding the wrong one, and every check fails with
+ * "the phone enrolled a different secret" - which looks like a broken
+ * protocol and is actually a stale page.
+ *
+ * So: the secret is sticky. It only changes when you press "New codes", and
+ * the page says so, and it shows the number it EXPECTS so a mismatch is
+ * obvious at a glance instead of a mystery.
  */
+const DEV_STORE_KEY = 'aura.dev.codes';
+
 function readFragment() {
   const raw = location.hash.replace(/^#/, '');
   const params = new URLSearchParams(raw);
@@ -220,6 +230,25 @@ function writeFragment() {
   params.set('secret', secret);
   params.set('nonce', nonce);
   history.replaceState(null, '', `#${params.toString()}`);
+}
+
+function readStored() {
+  try {
+    const raw = window.localStorage.getItem(DEV_STORE_KEY);
+    if (!raw) return { secret: '', nonce: '' };
+    const parsed = JSON.parse(raw);
+    return { secret: parsed.secret ?? '', nonce: parsed.nonce ?? '' };
+  } catch {
+    return { secret: '', nonce: '' };
+  }
+}
+
+function storeCodes() {
+  try {
+    window.localStorage.setItem(DEV_STORE_KEY, JSON.stringify({ secret, nonce }));
+  } catch {
+    // Private mode, or a storage-less browser. The fragment still carries it.
+  }
 }
 
 /** The QR matrix rendered as inline SVG. */
@@ -242,10 +271,17 @@ function toSvg(text) {
 }
 
 async function regenerate() {
+  // The secret is STICKY: the fragment first (it is explicit - it was shared
+  // or typed), then what this browser last used, and only then a new one.
   const fromFragment = readFragment();
-  if (fromFragment.secret && fromFragment.nonce) {
-    secret = fromFragment.secret;
-    nonce = fromFragment.nonce;
+  const fromStore = readStored();
+  const known = fromFragment.secret && fromFragment.nonce
+    ? fromFragment
+    : (fromStore.secret && fromStore.nonce ? fromStore : null);
+
+  if (known) {
+    secret = known.secret;
+    nonce = known.nonce;
   } else {
     // The phone's own generator, so the secret and nonce are the same kind of
     // thing the phone would have produced.
@@ -253,6 +289,7 @@ async function regenerate() {
     nonce = await generateNonceWeb(16);
     writeFragment();
   }
+  storeCodes();
 
   const enrol = encodeEnrolment({
     lrn: DUMMY_LRN,
@@ -270,15 +307,55 @@ async function regenerate() {
   document.getElementById('verdict').textContent = '';
   document.getElementById('verdict').className = 'verdict';
   document.getElementById('answer').value = '';
+  document.getElementById('pinVerdict').textContent = '';
+  document.getElementById('pinVerdict').className = 'verdict';
 
   // For the e2e, which needs to know the secret to compute the answer the
   // phone will produce. A throwaway dev secret, in a dev page, on localhost.
   window.__auraDev = { lrn: DUMMY_LRN, secret, nonce, enrol, challenge };
+  updateExpected();
+}
+
+/**
+ * Show the number this page EXPECTS, and the three live steps.
+ *
+ * This is the difference between a mystery and a diagnosis. If the phone
+ * shows 7779 and the page expects 1234, the phone is holding a different
+ * secret and has to be re-enrolled with the code in box 1. If the phone's
+ * number IS one of the three live steps, the clocks agree and the secret is
+ * the only thing that can be wrong.
+ */
+async function updateExpected() {
+  const el = document.getElementById('expected');
+  if (!el) return;
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  const step = Math.floor(nowSeconds / 60);
+  const steps = [step - 1, step, step + 1].filter((s) => s >= 0);
+  const codes = [];
+  for (const s of steps) {
+    try {
+      codes.push(await totpWeb(secret, s * 60, 4, 60));
+    } catch {
+      // No Web Crypto: say so rather than showing a wrong number.
+      el.textContent = 'This page cannot compute the expected number (no Web Crypto).';
+      return;
+    }
+  }
+  el.textContent =
+    `This page expects ${codes.join(' or ')}. ` +
+    'If your phone shows one of those, it is holding a different secret — scan the code in box 1 again. ' +
+    'If it shows something else entirely, the two clocks are more than a minute apart.';
 }
 
 document.getElementById('regen').addEventListener('click', () => {
-  // A new set of codes: drop the fragment so the next regenerate mints fresh.
+  // A new set of codes: drop the fragment and the stored copy so the next
+  // regenerate mints fresh. The phone will then need re-enrolling.
   history.replaceState(null, '', location.pathname);
+  try {
+    window.localStorage.removeItem(DEV_STORE_KEY);
+  } catch {
+    // nothing to clear
+  }
   void regenerate();
 });
 
@@ -440,6 +517,10 @@ async function verifyAnswer(raw) {
 }
 
 await regenerate();
+
+// Keep the expected number current: the code rolls over every minute, and a
+// stale expectation is worse than none - it would look like a mismatch.
+setInterval(() => { void updateExpected(); }, 5000);
 </script>
 </body>
 </html>
