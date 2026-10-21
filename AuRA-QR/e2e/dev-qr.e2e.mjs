@@ -191,6 +191,37 @@ try {
 
   check('the phone shows a countdown for the code', /%$/.test(shown.fill ?? ''), shown.fill);
 
+  // --- the way OUT --------------------------------------------------------
+  //
+  // A student who enrolled once and wants to enrol again must be able to. The
+  // "Re-enrol" button needs a NEW code from a kiosk, so without a forget
+  // button the app was a one-way door: it said "Enrolled" and the only way
+  // forward was a code the student could not get.
+  {
+    // confirm() has to be answered, not left to auto-dismiss.
+    let dialogs = 0;
+    const onDialog = () => {
+      dialogs += 1;
+      void phone.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => {});
+    };
+    handle.cdp.on('Page.javascriptDialogOpening', onDialog);
+
+    await phone.eval(`document.getElementById('btn-settings-open').click()`);
+    await new Promise((r) => setTimeout(r, 400));
+    check('settings offers a way to forget the phone',
+      await phone.eval(`!!document.getElementById('btn-forget')`));
+
+    await phone.eval(`document.getElementById('btn-forget').click()`);
+    await new Promise((r) => setTimeout(r, 900));
+
+    check('forgetting asks first', dialogs === 1, `${dialogs} dialog(s)`);
+    check('after forgetting the phone is not enrolled',
+      await phone.eval(`window.__auraApp.state === 'unenrolled'`),
+      await phone.eval(`document.getElementById('enrolBadge').textContent`));
+    check('forgetting clears the stored key',
+      await phone.eval(`window.localStorage.getItem('aura.qr.v1.enrolment.999999999999') === null`));
+  }
+
   // --- the PIN factor: the number typed in -------------------------------
   //
   // The number on the phone, typed into the dev page's PIN box. That is the

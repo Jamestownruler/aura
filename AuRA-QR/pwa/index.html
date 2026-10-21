@@ -113,6 +113,9 @@
     width: 100%; max-width: 420px; cursor: pointer;
   }
   button.primary { background: var(--ok); color: #04170d; border-color: transparent; font-weight: 600; }
+  /* The destructive one. Outlined, not filled: a filled red button in the
+     middle of a screen is an accident waiting to happen. */
+  button.danger { color: var(--bad); border-color: var(--bad); background: transparent; }
   button + button { margin-top: 10px; }
   canvas#response {
     /* flex:none is load-bearing. As a flex child the canvas was being shrunk
@@ -227,14 +230,27 @@
   </section>
 
   <!-- SETTINGS: re-enrolment is the normal case, so it is always one tap away. -->
-  <section id="view-settings" hidden>
-    <div class="panel">
-      <p class="big">Settings</p>
-      <p class="reason" style="color:var(--muted)" id="settingsInfo"></p>
-    </div>
-    <button id="btn-reenrol" class="primary">Re-enrol (replace my code)</button>
-    <button id="btn-settings-close">Back</button>
-  </section>
+    <section id="view-settings" hidden>
+      <div class="panel">
+        <p class="big">Settings</p>
+        <p class="reason" style="color:var(--muted)" id="settingsInfo"></p>
+      </div>
+      <button id="btn-reenrol" class="primary">Re-enrol (replace my code)</button>
+      <!--
+        The way OUT.
+
+        Re-enrol needs a NEW code from a kiosk. Without this button, a student
+        who enrolled once - or enrolled the wrong student - was stuck: the
+        app said "Enrolled" and the only way forward was a code they could not
+        get. That is the dead end this whole app is supposed to refuse.
+
+        It removes THIS enrolment from THIS phone. Other enrolments on a shared
+        phone are untouched, and the phone can then be enrolled again from
+        scratch.
+      -->
+      <button id="btn-forget" class="danger">Forget this phone</button>
+      <button id="btn-settings-close">Back</button>
+    </section>
 </main>
 
 <script type="module">
@@ -461,15 +477,39 @@ $('btn-settings-open').onclick = () => {
     : 'No enrolments on this device.';
   show('settings');
 };
-$('btn-reenrol').onclick = () => {
-  // "Simply overwrites" per the plan. No confirmation dialog: replacing a
-  // phone is the routine case, not a destructive one.
-  stopScan();
-  settingsOpen = false;
-  app.reset();
-  startScan();
-};
-$('btn-settings-close').onclick = () => { settingsOpen = false; render(app.snapshot()); };
+  $('btn-reenrol').onclick = () => {
+    // "Simply overwrites" per the plan. No confirmation dialog: replacing a
+    // phone is the routine case, not a destructive one.
+    stopScan();
+    settingsOpen = false;
+    app.reset();
+    startScan();
+  };
+
+  // Forget this phone: the way OUT of an enrolment you cannot use.
+  //
+  // Re-enrol needs a NEW code from a kiosk, and until the kiosk app is built
+  // there is no way to get one - so a student who enrolled once was stuck
+  // behind a button that needed a teacher. This removes the enrolment
+  // outright, so the phone can start again from "Not enrolled".
+  //
+  // It asks first, because it destroys something the student may want: the
+  // key that proves who they are.
+  $('btn-forget').onclick = () => {
+    const who = app.current ? app.current.name : null;
+    const what = who ? `forget ${who} on this phone` : 'forget this phone';
+    if (!confirm(`Forget ${what}?\n\nYou will need a new code from your teacher to check in with it again.`)) {
+      return;
+    }
+    const lrn = app.current ? app.current.lrn : null;
+    if (lrn) store.remove(lrn);
+    stopScan();
+    settingsOpen = false;
+    app.reset();
+    render(app.snapshot());
+  };
+
+  $('btn-settings-close').onclick = () => { settingsOpen = false; render(app.snapshot()); };
 
 // Leaving the page MUST release the camera, or the indicator stays lit on a
 // shared device. scanner.stop() is idempotent.

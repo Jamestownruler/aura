@@ -1,6 +1,6 @@
 import { AlertTriangle, Check, KeyRound, Smartphone } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton } from '../components/ui/BackButton';
 import { Glass } from '../components/ui/Glass';
@@ -82,6 +82,46 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
     },
     [],
   );
+
+  /**
+   * Remove a phone enrolment outright.
+   *
+   * Not the same as re-enrolling: re-enrolling ROTATES the secret, so the old
+   * phone silently stops working while the new one works. Removing says what
+   * actually happened - this phone is not enrolled - and the learner can be
+   * set up again from scratch.
+   */
+  const remove = useCallback(async (student: { lrn: string; name: string }) => {
+    const firstName = student.name.split(',')[0].trim();
+    // It asks first: the phone on the other side stops working the moment
+    // this is done, and a teacher who taps the wrong row would otherwise
+    // strand a student without noticing.
+    const confirmed = await new Promise<boolean>((resolve) => {
+      Alert.alert(
+        `Remove ${firstName}'s phone?`,
+        'The phone will stop working straight away, and they will need a new code to check in again.',
+        [
+          { text: 'Keep it', style: 'cancel', onPress: () => resolve(false) },
+          { text: 'Remove', style: 'destructive', onPress: () => resolve(true) },
+        ],
+        { cancelable: true, onDismiss: () => resolve(false) },
+      );
+    });
+    if (!confirmed) return;
+
+    try {
+      await qrFactorService.revoke(student.lrn);
+      setEnrolledLrns((current) => {
+        const next = new Set(current);
+        next.delete(student.lrn);
+        return next;
+      });
+      haptic.success();
+    } catch (cause: unknown) {
+      console.error('Could not remove the phone enrolment:', cause);
+      Alert.alert('Could not remove', 'The phone enrolment was not removed. Try again.');
+    }
+  }, []);
 
   if (issued && target) {
     return (
@@ -172,33 +212,50 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
               {students.map((student) => {
                 const has = enrolledLrns.has(student.lrn);
                 return (
-                  <Tactile
-                    key={student.lrn}
-                    onPress={() => {
-                      void start(student);
-                    }}
-                    accessibilityLabel={`Enrol ${student.name}'s phone`}
-                    accessibilityRole="button"
-                  >
-                    <View style={styles.row}>
+                  <View key={student.lrn} style={styles.row}>
+                    <Tactile
+                      style={styles.rowMain}
+                      onPress={() => {
+                        void start(student);
+                      }}
+                      accessibilityLabel={`Enrol ${student.name}'s phone`}
+                      accessibilityRole="button"
+                    >
                       <View style={styles.rowCopy}>
                         <Text style={styles.rowName} numberOfLines={1}>
                           {student.name}
                         </Text>
                         <Text style={styles.rowId}>LRN {student.lrn}</Text>
                       </View>
-                      <View style={[styles.chip, has ? styles.chipOn : styles.chipOff]}>
-                        {has ? (
-                          <Check size={13} color={colors.success} strokeWidth={3} />
-                        ) : (
-                          <Smartphone size={13} color={colors.textSecondary} strokeWidth={2} />
-                        )}
-                        <Text style={[styles.chipText, has && styles.chipTextOn]}>
-                          {has ? 'Enrolled' : 'Set up'}
-                        </Text>
+                    </Tactile>
+                    {has ? (
+                      // The way to UNDO an enrolment.
+                      //
+                      // Without this, a phone that was set up for the wrong
+                      // learner, or a phone that has been lost, could only be
+                      // fixed by re-enrolling over it - and re-enrolling
+                      // ROTATES the secret, so the old phone stops working
+                      // anyway. Removing it outright says what actually
+                      // happened: this phone is not enrolled.
+                      <Tactile
+                        style={[styles.chip, styles.chipOn, styles.chipButton]}
+                        onPress={() => {
+                          void remove(student);
+                        }}
+                        accessibilityLabel={`Remove ${student.name}'s phone. This student is enrolled.`}
+                        accessibilityRole="button"
+                      >
+                        <Check size={13} color={colors.success} strokeWidth={3} />
+                        <Text style={[styles.chipText, styles.chipTextOn]}>Enrolled</Text>
+                        <Text style={styles.chipRemove}>remove</Text>
+                      </Tactile>
+                    ) : (
+                      <View style={[styles.chip, styles.chipOff]}>
+                        <Smartphone size={13} color={colors.textSecondary} strokeWidth={2} />
+                        <Text style={styles.chipText}>Set up</Text>
                       </View>
-                    </View>
-                  </Tactile>
+                    )}
+                  </View>
                 );
               })}
             </View>
@@ -253,6 +310,8 @@ const makeStyles = (c: AppPalette) =>
       borderBottomColor: c.hairline,
     },
     rowCopy: { flex: 1, minWidth: 0 },
+    /** The tappable part of the row: the name and the LRN. */
+    rowMain: { flex: 1, minWidth: 0 },
     rowName: { fontSize: 15, fontWeight: '600', color: c.text },
     rowId: { fontSize: 13, color: c.textSecondary, marginTop: 2 },
 
@@ -267,8 +326,20 @@ const makeStyles = (c: AppPalette) =>
     },
     chipOff: { borderColor: c.hairline, backgroundColor: c.surface },
     chipOn: { borderColor: c.success },
+    /** The chip is the remove control when the student is enrolled. */
+    chipButton: { paddingVertical: 8 },
     chipText: { fontSize: 11, fontWeight: '700', color: c.textSecondary },
     chipTextOn: { color: c.success },
+    /** The action, set apart from the state inside the same control. */
+    chipRemove: {
+      fontSize: 11,
+      fontWeight: '700',
+      color: c.textSecondary,
+      borderLeftWidth: 1,
+      borderLeftColor: c.hairline,
+      paddingLeft: 6,
+      marginLeft: 1,
+    },
 
     empty: { fontSize: 14, color: c.textSecondary, textAlign: 'center', marginTop: 24 },
 
