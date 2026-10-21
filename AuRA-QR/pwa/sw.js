@@ -26,7 +26,7 @@
 //   on activate. Getting this wrong is the classic PWA failure: the app serves
 //   last month's jsQR forever and no one can tell why a fix "didn't take".
 
-const VERSION = 'aura-qr-v9';
+const VERSION = 'aura-qr-v10';
 
 // Every file the app needs to boot and complete a check-in, offline.
 //
@@ -34,6 +34,11 @@ const VERSION = 'aura-qr-v9';
 // fetches them when it evaluates the manifest, and a launcher that draws a
 // blank tile is a bad first impression. Cached, they are there on a cold
 // start with no network.
+//
+// The fonts are here for the same reason, and more strongly: the number the
+// student reads is set in JetBrains Mono, so without the font cached the
+// digits fall back to the platform monospace and the phone stops looking like
+// the kiosk's keypad.
 const PRECACHE = [
   './',
   './index.html',
@@ -52,6 +57,8 @@ const PRECACHE = [
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
   './icons/apple-touch-icon.png',
+  './fonts/JetBrainsMono-Regular.woff2',
+  './fonts/JetBrainsMono-ExtraBold.woff2',
 ];
 
 self.addEventListener('install', (event) => {

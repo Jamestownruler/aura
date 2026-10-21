@@ -9,10 +9,14 @@
   NO REMOTE RESOURCES. This PWA stores an HMAC secret in localStorage and
   storage.js's entire security argument rests on there being no third-party
   script on the page. Adding a CDN font, an analytics tag or a remote <script>
-  voids that argument silently. scripts/guard.mjs asserts it.
+  voids that argument silently. scripts/guard.mjs asserts it - and the font
+  below is served from THIS origin for the same reason.
 -->
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#0b1020">
+<!-- The browser chrome above the app. Two of them, so the status bar matches
+     the app in whichever mode the phone is in. -->
+<meta name="theme-color" content="#F6F6FA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0B0B12" media="(prefers-color-scheme: dark)">
 <meta name="description" content="AuRA QR — student check-in">
 <title>AuRA QR</title>
 <link rel="manifest" href="./manifest.json">
@@ -21,24 +25,110 @@
 <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 <link rel="icon" href="./icons/icon-192.png" type="image/png">
 <link rel="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="AuRA">
 <style>
+  /* ------------------------------------------------------------------ tokens
+     The kiosk's design system, exactly. Aurora over cool neutrals, one light
+     source, hairline rules, and the same radii. Nothing here is a colour the
+     kiosk does not also have, so the two halves of one moment are visibly one
+     product.
+  */
   :root {
-    --bg: #0b1020;
-    --panel: #151c33;
-    --ink: #eef2ff;
-    --muted: #9aa6cf;
-    --line: #2a3457;
-    --ok: #35d07f;
-    --bad: #ff6b6b;
-    --warn: #ffc857;
+    color-scheme: light dark;
+
+    /* Aurora — the brand */
+    --primary: #5B5BD6;
+    --primary-pressed: #4A4AC2;
+    --tint: #EDEDFC;
+    --ring: #5B5BD6;
+
+    /* cool neutrals */
+    --bg: #F6F6FA;
+    --surface: #FFFFFF;
+    --hairline: #E4E4EF;
+    --ink: #16161F;
+    --muted: #77778C;
+
+    /* semantic — green means VERIFIED and nothing else */
+    --ok: #16A34A;
+    --warn: #D97706;
+    --bad: #DC2626;
+
+    /* radii, unchanged from the kiosk */
+    --r-sm: 10px;
+    --r-md: 14px;
+    --r-lg: 18px;
+    --r-xl: 24px;
+    --r-pill: 999px;
+
+    /* one light source: top-left key light, ~12px up-cast */
+    --shadow-card: 0 10px 24px rgba(22, 22, 31, 0.07);
   }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --primary: #6E6EE8;
+      --primary-pressed: #5B5BD6;
+      --tint: rgba(110, 110, 232, 0.32);
+      --ring: #8F8FF0;
+      --bg: #0B0B12;
+      --surface: #16161F;
+      --hairline: #3A3A4A;
+      --ink: #FFFFFF;
+      --muted: #C9C9D9;
+    }
+  }
+
+  /* THE STAGE
+     The camera surface is dark in every mode, for the same reason the kiosk's
+     is: a viewfinder must be dark or the student is reading their own screen
+     back at themselves. The kiosk's theme file calls this the "camera /
+     immersive dark stage", and the kiosk uses it for capture. The phone does
+     the same thing, for the same physical reason - which is why the whole
+     screen flips rather than just the camera panel.
+  */
+  body.scanning {
+    --primary: #6E6EE8;
+    --primary-pressed: #5B5BD6;
+    --tint: rgba(110, 110, 232, 0.32);
+    --ring: #8F8FF0;
+    --bg: #0B0B12;
+    --surface: #16161F;
+    --hairline: #3A3A4A;
+    --ink: #FFFFFF;
+    --muted: #C9C9D9;
+  }
+
+  /* JetBrains Mono, subset and self-hosted.
+     The kiosk loads the same family for the same things - the AURA mark, the
+     keypad digits, mono data - so the phone's number and the kiosk's keypad
+     are the same typeface. Two weights, 30 KB, precached, served from here
+     because a CDN font is a third-party resource and a remote dependency.
+  */
+  @font-face {
+    font-family: 'JetBrains Mono';
+    src: url('./fonts/JetBrainsMono-Regular.woff2') format('woff2');
+    font-weight: 400;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'JetBrains Mono';
+    src: url('./fonts/JetBrainsMono-ExtraBold.woff2') format('woff2');
+    font-weight: 800;
+    font-style: normal;
+    font-display: swap;
+  }
+
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0; height: 100%;
     background: var(--bg); color: var(--ink);
-    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    /* The kiosk uses the platform's own sans and no serif. Matching it means
+       the phone's prose and the kiosk's prose are the same typeface on the
+       same device. */
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     /* A fixed layout: the app must never scroll during a scan. */
     overflow: hidden;
   }
@@ -46,174 +136,296 @@
     display: flex; flex-direction: column;
     padding: env(safe-area-inset-top) env(safe-area-inset-right)
              env(safe-area-inset-bottom) env(safe-area-inset-left);
+    transition: background-color 150ms ease;
   }
+
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+
+  /* ------------------------------------------------------------------ header
+     Flush left, hairline under, and quiet. The name is not here: the header
+     is chrome, and the content is the content.
+  */
   header {
-    padding: 14px 18px 10px;
-    border-bottom: 1px solid var(--line);
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px;
+    padding: 11px 20px 10px;
+    border-bottom: 1px solid var(--hairline);
   }
-  header h1 { font-size: 17px; margin: 0; letter-spacing: .3px; }
-  .who { text-align: right; font-size: 13px; color: var(--muted); line-height: 1.3; }
-  .who strong { display: block; color: var(--ink); font-size: 14px; }
+  .head-left { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+  .mark {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-weight: 800; font-size: 15px; letter-spacing: 0.5px;
+    color: var(--ink);
+  }
+  .status { font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  /* Amber means "something needs doing", not "everything is fine". Green is
+     reserved for a verified check-in, so an enrolled phone does NOT wear it. */
+  .status.warn { color: var(--warn); }
+
   main { flex: 1; position: relative; overflow: hidden; }
   section[hidden] { display: none !important; }
   section {
     position: absolute; inset: 0;
-    display: flex; flex-direction: column; align-items: center; justify-content: center;
-    padding: 18px; gap: 14px; text-align: center;
+    display: flex; flex-direction: column; align-items: flex-start;
+    justify-content: center; gap: 18px;
+    padding: 20px;
+    width: 100%; max-width: 420px; margin: 0 auto;
   }
-  video { width: 100%; height: 100%; object-fit: cover; background: #000; }
+  /* A screen whose content is a PAYLOAD — the number, the answer QR, a list
+     of settings — starts at the top, and its action sits at the bottom under
+     the thumb. A centred payload puts the thing the student came for in the
+     lower half of the screen, which is the wrong place for something read at
+     arm's length. */
+  section.top { justify-content: flex-start; }
+  section.top .btn { margin-top: auto; }
+
+  /* ------------------------------------------------------------------- type */
+  .headline { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; margin: 0; color: var(--ink); }
+  .title { font-size: 20px; font-weight: 700; letter-spacing: -0.4px; margin: 0; color: var(--ink); }
+  .body { font-size: 15px; font-weight: 400; margin: 0; color: var(--muted); }
+  .caption { font-size: 13px; font-weight: 500; margin: 0; color: var(--muted); }
+  .micro {
+    font-size: 11px; font-weight: 600; letter-spacing: 0.4px; text-transform: uppercase;
+    margin: 0; color: var(--muted);
+  }
+  .who-line { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .who-line strong { font-size: 17px; font-weight: 700; letter-spacing: -0.3px; color: var(--ink); }
+  .who-line span { font-size: 13px; color: var(--muted); }
+
+  /* ------------------------------------------------------------------- tile
+     The kiosk's welcome hero is a 72px tile with a fingerprint in the tint.
+     This is the same tile with the thing this app is about: the QR finder
+     pattern.
+  */
+  .tile {
+    width: 72px; height: 72px; border-radius: 22px;
+    background: var(--tint);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .tile svg { width: 38px; height: 38px; display: block; color: var(--primary); }
+
+  /* ------------------------------------------------------------------ rules
+     Hairlines, not boxes. The kiosk's list grammar.
+
+     The rule spans the full column: the section is a column flex with
+     align-items: flex-start, so a child without a width shrinks to its
+     content and the hairline would stop short of the column edge.
+
+     The rows are ONE list, not three separate blocks: a line between each
+     row, and a line at the top and the bottom of the list. Three blocks with
+     a border each would draw six lines where there should be four.
+  */
+  .rule-list { width: 100%; display: flex; flex-direction: column; border-top: 1px solid var(--hairline); }
+  .rule {
+    width: 100%;
+    border-bottom: 1px solid var(--hairline);
+    padding: 2px 0;
+  }
+  /* A row label is flush left, not centred, and it lines up with the rule it
+     sits in: it is a list, and a list reads from the left edge. */
+  .rule .btn { justify-content: flex-start; padding-left: 0; padding-right: 0; }
+
+  /* ----------------------------------------------------------------- buttons
+     One primary per screen, 52px, radius 16. Everything else is a quiet link:
+     44px, 15/600, muted. The kiosk's exact recipe.
+  */
+  .btn {
+    display: flex; align-items: center; justify-content: center;
+    min-height: 52px; width: 100%; max-width: 420px;
+    padding: 0 20px;
+    border: 0; border-radius: 16px;
+    background: var(--primary); color: #FFFFFF;
+    font: 700 16px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    cursor: pointer;
+    transition: transform 150ms cubic-bezier(.2,.8,.3,1), background-color 100ms ease-out;
+  }
+  .btn:active { transform: scale(0.97); transition: transform 100ms ease-out, background-color 100ms ease-out; }
+  .btn.quiet {
+    min-height: 44px; background: none; color: var(--muted);
+    font: 600 15px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    border-radius: 12px;
+  }
+  .btn.quiet:active { background: var(--tint); }
+  .btn.danger { color: var(--bad); }
+  .btn.danger:active { background: rgba(220, 38, 38, 0.10); }
+  .btn.head { min-height: 40px; width: auto; padding: 0 4px; font-size: 14px; }
+
+  /* --------------------------------------------------------- rotating code
+     The hero. Four digits in hairline boxes, the way the kiosk's keypad boxes
+     are hairline boxes, with the countdown as a rule that empties.
+
+     The boxes are SURFACE with a hairline border, not filled tiles: the number
+     is read at arm's length, and a wash behind a glyph costs contrast for
+     nothing. The tint is reserved for the box that is selected.
+  */
+  .totp { width: 100%; }
+  .totpCode { display: flex; gap: 10px; margin: 10px 0 0; }
+  .totpCode span {
+    width: 52px; height: 62px; border-radius: var(--r-md);
+    border: 1px solid var(--hairline); background: var(--surface);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-weight: 800; font-size: 30px; color: var(--ink);
+  }
+  .totpRule {
+    position: relative; height: 2px; margin: 14px 0 10px;
+    background: var(--hairline); overflow: hidden; border-radius: 1px;
+  }
+  .totpFill {
+    position: absolute; inset: 0 auto 0 0; width: 0%;
+    background: var(--primary);
+    transition: width 900ms linear;
+  }
+  .totpHint { font-size: 13px; font-weight: 500; color: var(--muted); margin: 0; }
+
+  /* ------------------------------------------------------------------ lists
+     The list is a PICKER, so it only exists when there is a choice to make.
+     With one enrolment it would repeat the name printed above the number, and
+     a screen that says the same thing twice is a screen with half the
+     information it could have.
+  */
+  ul.students { list-style: none; padding: 0; margin: 0; width: 100%; }
+  ul.students li { border-top: 1px solid var(--hairline); }
+  ul.students li:last-child { border-bottom: 1px solid var(--hairline); }
+  ul.students button {
+    display: block; width: 100%; text-align: left;
+    background: none; border: 0; border-radius: 0;
+    padding: 13px 0; color: var(--ink);
+    font: 700 15px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    cursor: pointer;
+  }
+  ul.students button:active { color: var(--primary); }
+  /* The selected one, marked the kiosk's way: a tint wash and a ring. Tint
+     means selected - never a resting tile. */
+  ul.students li.on button { color: var(--primary); }
+  ul.students li.on small { color: var(--muted); }
+  ul.students small {
+    display: block; font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 3px;
+  }
+
+  /* ---------------------------------------------------------------- camera */
   .scanner { position: absolute; inset: 0; }
-  .scanner video { position: absolute; inset: 0; }
+  .scanner video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+  /* The reticle is the QR's own geometry: three corner brackets, not the
+     rounded rectangle every scanner app uses. It tells the student exactly
+     where to put the code, because the code has corners in those places. */
   .reticle {
     position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-    width: 68%; aspect-ratio: 1; border: 3px solid rgba(255,255,255,.85);
-    border-radius: 18px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45);
-    pointer-events: none;
+    width: 66%; aspect-ratio: 1; pointer-events: none;
   }
+  .reticle i { position: absolute; width: 30px; height: 30px; }
+  .reticle i:nth-child(1) { top: 0; left: 0; border-top: 3px solid var(--primary); border-left: 3px solid var(--primary); border-radius: 10px 0 0 0; }
+  .reticle i:nth-child(2) { top: 0; right: 0; border-top: 3px solid var(--primary); border-right: 3px solid var(--primary); border-radius: 0 10px 0 0; }
+  .reticle i:nth-child(3) { bottom: 0; left: 0; border-bottom: 3px solid var(--primary); border-left: 3px solid var(--primary); border-radius: 0 0 0 10px; }
+  .reticle i:nth-child(4) { bottom: 0; right: 0; border-bottom: 3px solid var(--primary); border-right: 3px solid var(--primary); border-radius: 0 0 10px 0; }
   .hint {
-    position: absolute; left: 0; right: 0; bottom: calc(18px + env(safe-area-inset-bottom));
-    background: rgba(11,16,32,.82); padding: 10px 14px; font-size: 14px; color: var(--muted);
+    position: absolute; left: 0; right: 0; bottom: 0;
+    background: var(--surface); border-top: 1px solid var(--hairline);
+    padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
+    font-size: 14px; color: var(--muted); text-align: center;
   }
-  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px;
-           padding: 18px 20px; max-width: 420px; width: 100%; }
-  .big { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
-  .reason { color: var(--warn); font-size: 14px; margin: 10px 0 0; }
-  /* The answer code as text. Small and quiet - it is a fallback for a QR the
-     kiosk cannot read, not the primary path. */
-  .code {
-    color: var(--muted); font-size: 11px; line-height: 15px; margin: 12px 0 0;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    word-break: break-all; user-select: all; -webkit-user-select: all;
-  }
-  /* The rotating code. Big on purpose: it is read at arm's length and typed
-     into another device, so the digits are the interface. */
-  .totp { text-align: center; }
-  .totpLabel {
-    color: var(--muted); font-size: 12px; margin: 0 0 10px;
-    text-transform: uppercase; letter-spacing: 0.6px;
-  }
-  .totpCode {
-    color: var(--ink); font-size: 42px; font-weight: 700; margin: 0;
-    letter-spacing: 8px; text-indent: 8px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
-  .totpBar {
-    height: 4px; border-radius: 2px; background: var(--line);
-    margin: 14px 0 8px; overflow: hidden;
-  }
-  .totpFill { height: 100%; width: 0%; background: var(--ok); transition: width 0.9s linear; }
-  .totpHint { color: var(--muted); font-size: 12px; margin: 0; }
-  .badge { display: inline-block; padding: 4px 10px; border-radius: 999px;
-           font-size: 12px; border: 1px solid var(--line); color: var(--muted); }
-  .badge.not { border-color: #4a3a1c; color: var(--warn); }
-  button {
-    font: inherit; color: var(--ink); background: #22305c;
-    border: 1px solid var(--line); border-radius: 12px; padding: 14px 20px;
-    width: 100%; max-width: 420px; cursor: pointer;
-  }
-  button.primary { background: var(--ok); color: #04170d; border-color: transparent; font-weight: 600; }
-  /* The destructive one. Outlined, not filled: a filled red button in the
-     middle of a screen is an accident waiting to happen. */
-  button.danger { color: var(--bad); border-color: var(--bad); background: transparent; }
-  button + button { margin-top: 10px; }
+
+  /* ----------------------------------------------------------------- result */
   canvas#response {
     /* flex:none is load-bearing. As a flex child the canvas was being shrunk
        vertically by the result panel and the Done button, landing at 360x204
        instead of square — too short to hold a 33-module code. */
     flex: none;
-    width: min(84vw, 66vh); height: min(84vw, 66vh);
+    width: min(80vw, 60vh); height: min(80vw, 60vh);
     /* NO padding. renderToCanvas() measures clientWidth, which INCLUDES
        padding, but a canvas bitmap renders into the CONTENT box (minus
        padding). The old 10px padding therefore made the drawn code ~6% smaller
        than the module math assumed — a fractional scale, exactly what
        qr-render.js's integer-module rule exists to avoid. The white quiet zone
        is already drawn by renderToCanvas (4 modules), so no padding is needed. */
-    background: #fff; border-radius: 14px;
+    background: #fff; border-radius: var(--r-lg); border: 1px solid var(--hairline);
   }
-  ul.students { list-style: none; padding: 0; margin: 0; width: 100%; max-width: 420px; }
-  ul.students li { margin-bottom: 8px; }
-  ul.students button { text-align: left; }
-  ul.students small { display: block; color: var(--muted); font-size: 12px; }
+  /* The answer code as text. Small and quiet — it is a fallback for a QR the
+     kiosk cannot read, not the primary path. */
+  .code {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-size: 11px; line-height: 15px; margin: 10px 0 0;
+    color: var(--muted); word-break: break-all;
+    user-select: all; -webkit-user-select: all;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
 </style>
 </head>
 <body>
+
 <header>
-  <h1>AuRA QR</h1>
-  <div class="who" id="who">
-    <span class="badge not" id="enrolBadge">Not enrolled</span>
-    <strong id="whoName">—</strong>
-    <span id="whoMeta"></span>
+  <div class="head-left">
+    <span class="mark">AuRA QR</span>
+    <span class="status" id="enrolBadge">Not enrolled</span>
   </div>
-  <button id="btn-settings-open" aria-label="Settings"
-    style="width:auto;padding:8px 14px;font-size:14px;">Settings</button>
+  <button id="btn-settings-open" class="btn quiet head" aria-label="Settings">Settings</button>
 </header>
 
 <main>
-  <!--
-    The rotating code, for the PIN check-in factor.
-
-    The QR factor is a camera. This is the same credential with the camera
-    taken out: the student reads these four digits off this screen and types
-    them into the kiosk, which is the way in when the kiosk's camera cannot
-    read the screen, or the phone's camera is broken.
-
-    It is derived from the SAME secret as the QR factor, so it is the same
-    proof — and there is nothing extra to enrol.
-
-    It sits OUTSIDE the view sections on purpose: the student may need it
-    while the camera is open, not only on the Ready screen.
-
-    The countdown is not decoration: the code stops working when the step
-    rolls over, and a student staring at four static digits would have no
-    way to know they had just missed the change.
-  -->
-  <div class="panel totp" id="totpPanel" hidden>
-    <p class="totpLabel">Or type this number at the kiosk</p>
-    <p class="totpCode" id="totpCode">— — — —</p>
-    <div class="totpBar"><div class="totpFill" id="totpFill"></div></div>
-    <p class="totpHint" id="totpHint">Changes every minute. One use only.</p>
-  </div>
-
   <!-- UNENROLLED: an explicit empty state, never a blank screen. -->
   <section id="view-unenrolled">
-    <div class="panel">
-      <p class="big">Not enrolled</p>
-      <p class="reason" style="color:var(--muted)">
-        Ask your teacher for the AuRA code, then point this phone's camera at it.
-      </p>
-      <p class="reason" style="color:var(--muted)">
-        Once this phone is enrolled, a 4-digit number appears here for the PIN check-in.
-      </p>
+    <div class="tile" aria-hidden="true">
+      <!-- The QR finder pattern: three squares, in the places a QR puts them. -->
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+        <rect x="2.6" y="2.6" width="7.2" height="7.2" rx="1.6"/>
+        <rect x="14.2" y="2.6" width="7.2" height="7.2" rx="1.6"/>
+        <rect x="2.6" y="14.2" width="7.2" height="7.2" rx="1.6"/>
+      </svg>
     </div>
-    <button id="btn-scan-unenrolled" class="primary">Scan enrolment code</button>
+    <h2 class="headline">Not enrolled</h2>
+    <p class="body">Scan the code your teacher shows you.</p>
+    <button id="btn-scan-unenrolled" class="btn">Scan enrolment code</button>
   </section>
 
-  <!-- ENROLLED: choose who this phone is checking in. -->
-  <section id="view-enrolled" hidden>
-    <div class="panel">
-      <p class="big">Ready</p>
-      <p class="reason" style="color:var(--muted)">
-        Point the camera at your tablet's QR code.
-      </p>
+  <!-- ENROLLED: the number is the hero, and the student is who it is for. -->
+  <section id="view-enrolled" class="top" hidden>
+    <div class="who-line" id="whoLine">
+      <strong id="whoName">—</strong>
+      <span id="whoMeta"></span>
+    </div>
+
+    <!--
+      The rotating code, for the PIN check-in factor.
+
+      The QR factor is a camera. This is the same credential with the camera
+      taken out: the student reads these four digits off this screen and types
+      them into the kiosk, which is the way in when the kiosk's camera cannot
+      read the screen, or the phone's camera is broken.
+
+      It is derived from the SAME secret as the QR factor, so it is the same
+      proof — and there is nothing extra to enrol.
+
+      The countdown is not decoration: the code stops working when the step
+      rolls over, and a student staring at four static digits would have no
+      way to know they had just missed the change.
+    -->
+    <div class="totp" id="totpPanel" hidden>
+      <p class="micro">Type this at the kiosk</p>
+      <div class="totpCode" id="totpCode"></div>
+      <div class="totpRule"><div class="totpFill" id="totpFill"></div></div>
+      <p class="totpHint" id="totpHint">Changes every minute. One use only.</p>
     </div>
 
     <ul class="students" id="studentList"></ul>
-    <button id="btn-scan-enrolled" class="primary">Scan tablet code</button>
+    <button id="btn-scan-enrolled" class="btn">Scan tablet code</button>
   </section>
 
-  <!-- CHECKING: the camera itself. -->
+  <!-- CHECKING: the camera, on the stage. -->
   <section id="view-checking" class="scanner" hidden>
     <video id="preview" playsinline muted></video>
-    <div class="reticle"></div>
+    <div class="reticle"><i></i><i></i><i></i><i></i></div>
     <div class="hint" id="scannerHint">Hold steady over the code.</div>
   </section>
 
   <!-- RESULT: either the response to show the tablet, or a reason. -->
-  <section id="view-result" hidden>
-    <div class="panel" id="resultText">
-      <p class="big" id="resultTitle">—</p>
-      <p class="reason" id="resultReason"></p>
+  <section id="view-result" class="top" hidden>
+    <canvas id="response" hidden></canvas>
+    <div class="rule" id="resultText">
+      <h2 class="title" id="resultTitle">—</h2>
+      <p class="body" id="resultReason"></p>
       <!--
         The answer code as text, under the QR.
 
@@ -225,32 +437,37 @@
       -->
       <p class="code" id="responseText" hidden></p>
     </div>
-    <canvas id="response" hidden></canvas>
-    <button id="btn-done" class="primary">Done</button>
+    <button id="btn-done" class="btn">Done</button>
   </section>
 
   <!-- SETTINGS: re-enrolment is the normal case, so it is always one tap away. -->
-    <section id="view-settings" hidden>
-      <div class="panel">
-        <p class="big">Settings</p>
-        <p class="reason" style="color:var(--muted)" id="settingsInfo"></p>
+  <section id="view-settings" class="top" hidden>
+    <h2 class="headline">Settings</h2>
+    <p class="caption" id="settingsInfo"></p>
+    <div class="rule-list">
+      <div class="rule">
+        <button id="btn-reenrol" class="btn quiet">Re-enrol (replace my code)</button>
       </div>
-      <button id="btn-reenrol" class="primary">Re-enrol (replace my code)</button>
       <!--
         The way OUT.
 
         Re-enrol needs a NEW code from a kiosk. Without this button, a student
-        who enrolled once - or enrolled the wrong student - was stuck: the
-        app said "Enrolled" and the only way forward was a code they could not
-        get. That is the dead end this whole app is supposed to refuse.
+        who enrolled once - or enrolled the wrong student - was stuck: the app
+        said "Enrolled" and the only way forward was a code they could not get.
+        That is the dead end this whole app is supposed to refuse.
 
         It removes THIS enrolment from THIS phone. Other enrolments on a shared
         phone are untouched, and the phone can then be enrolled again from
         scratch.
       -->
-      <button id="btn-forget" class="danger">Forget this phone</button>
-      <button id="btn-settings-close">Back</button>
-    </section>
+      <div class="rule">
+        <button id="btn-forget" class="btn quiet danger">Forget this phone</button>
+      </div>
+      <div class="rule">
+        <button id="btn-settings-close" class="btn quiet">Back</button>
+      </div>
+    </div>
+  </section>
 </main>
 
 <script type="module">
@@ -276,6 +493,10 @@ let settingsOpen = false;
 
 function show(name) {
     for (const v of VIEWS) $('view-' + v).hidden = v !== name;
+    // THE STAGE. The camera surface is dark in every mode - see the tokens.
+    // Set here rather than in render() because startScan() opens the camera
+    // without going through a state change.
+    document.body.classList.toggle('scanning', name === 'checking');
 }
 
 // --- the rotating code -----------------------------------------------------
@@ -287,18 +508,32 @@ function show(name) {
 // The secret stays inside the app's closure: app.totpNow() returns four
 // digits and a countdown, never the key.
 let totpTimer = null;
+// The tick is async, so it can resolve AFTER the app has moved on to the
+// camera. Without this flag it would un-hide the panel on a screen that is
+// meant to be the full-bleed viewfinder.
+let totpWanted = false;
 
 function startTotp() {
+    totpWanted = true;
     if (totpTimer) return;
     const tick = async () => {
         const now = await app.totpNow();
+        if (!totpWanted) return;
         const panel = $('totpPanel');
         if (!now) {
             panel.hidden = true;
             return;
         }
         panel.hidden = false;
-        $('totpCode').textContent = now.code;
+        // One box per digit, so the number reads as a CODE and not as a
+        // number. Built with nodes, never by parsing HTML: the digits come
+        // from a TOTP and are safe, but this is not the place to assume it.
+        const boxes = [...now.code].map((digit) => {
+            const box = document.createElement('span');
+            box.textContent = digit;
+            return box;
+        });
+        $('totpCode').replaceChildren(...boxes);
         const pct = Math.max(0, Math.min(100, (now.secondsLeft / now.period) * 100));
         $('totpFill').style.width = pct + '%';
         $('totpHint').textContent =
@@ -309,6 +544,7 @@ function startTotp() {
 }
 
 function stopTotp() {
+    totpWanted = false;
     if (!totpTimer) return;
     clearInterval(totpTimer);
     totpTimer = null;
@@ -334,9 +570,9 @@ function render(snap) {
       show('enrolled');
       break;
     case AppState.CHECKING:
-      // The code stays up while the camera is open: the student may be
-      // reading it to type at the kiosk instead.
-      startTotp();
+      // The camera is the whole screen here, so the number is not shown. The
+      // student opened the camera to SCAN, not to read a number.
+      stopTotp();
       show('checking');
       break;
     case AppState.RESULT:
@@ -344,7 +580,7 @@ function render(snap) {
       // size, and a hidden element reports clientWidth 0 -- which silently
       // rendered the response into the 300x150 default canvas, too small for the
       // kiosk to read. Order here is load-bearing.
-      startTotp();
+      stopTotp();
       show('result');
       drawResult(snap);
       break;
@@ -355,13 +591,13 @@ function render(snap) {
 
 function drawHeader(snap) {
   const cur = snap.current;
-  // The badge describes the PHONE's state, not the selection's: a phone with
+  // The status describes the PHONE's state, not the selection's: a phone with
   // an enrolment on it is enrolled, even in the moment before the student
   // has picked which of several enrolments they are. Tying it to the
   // selection is what made a relaunch read as a de-enrolment.
   const enrolled = snap.enrolments.length > 0;
   $('enrolBadge').textContent = enrolled ? 'Enrolled' : 'Not enrolled';
-  $('enrolBadge').className = 'badge' + (enrolled ? '' : ' not');
+  $('enrolBadge').className = 'status' + (enrolled ? '' : ' warn');
   $('whoName').textContent = cur ? cur.name : (enrolled ? 'Pick your name' : '—');
   $('whoMeta').textContent = cur
     ? `LRN ${cur.lrn} · ${cur.section}`
@@ -371,10 +607,16 @@ function drawHeader(snap) {
 function drawStudentList(snap) {
   const ul = $('studentList');
   ul.textContent = '';
+  // The list is a picker. With one enrolment there is nothing to pick, and
+  // the name is already printed above the number.
+  ul.hidden = snap.enrolments.length <= 1;
+  // And the printed name is only needed when there is no list to read it from.
+  $('whoLine').hidden = snap.enrolments.length !== 1;
   for (const lrn of snap.enrolments) {
     const rec = store.get(lrn);
     if (!rec) continue;
     const li = document.createElement('li');
+    if (snap.current && snap.current.lrn === lrn) li.className = 'on';
     const b = document.createElement('button');
     b.textContent = rec.name;
     const small = document.createElement('small');
@@ -399,7 +641,7 @@ function drawResult(snap) {
     $('responseText').hidden = !ok || !snap.responsePayload;
     $('resultTitle').textContent = ok ? 'Show this to the tablet' : 'Could not check in';
     $('resultReason').textContent = snap.lastError ?? '';
-    $('resultReason').style.color = ok ? 'var(--muted)' : 'var(--warn)';
+    $('resultReason').style.color = ok ? 'var(--muted)' : 'var(--bad)';
 
     if (ok && snap.responsePayload) {
       renderToCanvas($('response'), snap.responsePayload, { ecc: 'M' });
@@ -440,83 +682,26 @@ function startScan() {
       if (state === ScannerState.DENIED) {
         app.cameraError(
           ResultKind.CAMERA_DENIED,
-          'Camera permission was denied. Allow camera access for this site, then try again.'
+          'The camera is blocked. Allow it in the browser settings, then scan again.'
         );
       } else if (state === ScannerState.UNAVAILABLE) {
         app.cameraError(
           ResultKind.CAMERA_UNAVAILABLE,
-          'No usable camera. Check that this device has one and it is not in use.'
+          'No camera available on this device.'
         );
+      } else if (state === ScannerState.STOPPED && detail?.error) {
+        app.cameraError(ResultKind.CAMERA_UNAVAILABLE, detail.error.message);
       }
     });
 
-  scanner.start().catch((error) => {
-    if (error instanceof QrScannerError && error.code === 'HASH_CHANGED_DURING_SCAN') {
-      // Documented iOS hazard; the scanner already stopped itself.
-      $('scannerHint').textContent = 'Reload the page to continue.';
-      return;
-    }
-    $('scannerHint').textContent = 'Camera unavailable. Check browser permissions.';
-  });
+  scanner.start();
 }
 
 function stopScan() {
-  if (scanner) { scanner.stop(); scanner = null; }
+  if (!scanner) return;
+  scanner.stop();
+  scanner = null;
 }
-
-// --- wiring ---------------------------------------------------------------
-
-$('btn-scan-unenrolled').onclick = startScan;
-$('btn-scan-enrolled').onclick = startScan;
-$('btn-done').onclick = () => { stopScan(); app.reset(); };
-$('btn-settings-open').onclick = () => {
-  stopScan();
-  settingsOpen = true;
-  $('settingsInfo').textContent = store.list().length
-    ? `${store.list().length} enrolment(s) on this device.`
-    : 'No enrolments on this device.';
-  show('settings');
-};
-  $('btn-reenrol').onclick = () => {
-    // "Simply overwrites" per the plan. No confirmation dialog: replacing a
-    // phone is the routine case, not a destructive one.
-    stopScan();
-    settingsOpen = false;
-    app.reset();
-    startScan();
-  };
-
-  // Forget this phone: the way OUT of an enrolment you cannot use.
-  //
-  // Re-enrol needs a NEW code from a kiosk, and until the kiosk app is built
-  // there is no way to get one - so a student who enrolled once was stuck
-  // behind a button that needed a teacher. This removes the enrolment
-  // outright, so the phone can start again from "Not enrolled".
-  //
-  // It asks first, because it destroys something the student may want: the
-  // key that proves who they are.
-  $('btn-forget').onclick = () => {
-    const who = app.current ? app.current.name : null;
-    const what = who ? `forget ${who} on this phone` : 'forget this phone';
-    if (!confirm(`Forget ${what}?\n\nYou will need a new code from your teacher to check in with it again.`)) {
-      return;
-    }
-    const lrn = app.current ? app.current.lrn : null;
-    if (lrn) store.remove(lrn);
-    stopScan();
-    settingsOpen = false;
-    app.reset();
-    render(app.snapshot());
-  };
-
-  $('btn-settings-close').onclick = () => { settingsOpen = false; render(app.snapshot()); };
-
-// Leaving the page MUST release the camera, or the indicator stays lit on a
-// shared device. scanner.stop() is idempotent.
-window.addEventListener('pagehide', stopScan);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) stopScan();
-});
 
 // --- boot -----------------------------------------------------------------
 
@@ -550,8 +735,66 @@ window.__auraReady = true;
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js')
     .then((reg) => { window.__auraSW = reg; })
-    .catch((e) => console.warn('service worker registration failed:', e.message));
+    .catch((error) => console.warn('Service worker registration failed:', error));
 }
+
+// --- leaving the page -----------------------------------------------------
+//
+// Leaving the page MUST release the camera, or the indicator stays lit on the
+// device and the next app in line finds the camera already open.
+window.addEventListener('pagehide', stopScan);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') stopScan();
+});
+
+// --- settings -------------------------------------------------------------
+
+$('btn-settings-open').onclick = () => {
+  stopScan();
+  settingsOpen = true;
+  $('settingsInfo').textContent = store.list().length
+    ? `${store.list().length} enrolment(s) on this device.`
+    : 'No enrolments on this device.';
+  show('settings');
+};
+
+$('btn-reenrol').onclick = () => {
+  // "Simply overwrites" per the plan. No confirmation dialog: replacing a
+  // phone is the routine case, not a destructive one.
+  stopScan();
+  settingsOpen = false;
+  app.reset();
+  startScan();
+};
+
+// Forget this phone: the way OUT of an enrolment you cannot use.
+//
+// Re-enrol needs a NEW code from a kiosk, and until the kiosk app is built
+// there is no way to get one - so a student who enrolled once was stuck
+// behind a button that needed a teacher. This removes the enrolment
+// outright, so the phone can start again from "Not enrolled".
+//
+// It asks first, because it destroys something the student may want: the
+// key that proves who they are.
+$('btn-forget').onclick = () => {
+  const who = app.current ? app.current.name : null;
+  const what = who ? `forget ${who} on this phone` : 'forget this phone';
+  if (!confirm(`Forget ${what}?\n\nYou will need a new code from your teacher to check in with it again.`)) {
+    return;
+  }
+  const lrn = app.current ? app.current.lrn : null;
+  if (lrn) store.remove(lrn);
+  stopScan();
+  settingsOpen = false;
+  app.reset();
+  render(app.snapshot());
+};
+
+$('btn-settings-close').onclick = () => { settingsOpen = false; render(app.snapshot()); };
+
+$('btn-scan-unenrolled').onclick = startScan;
+$('btn-scan-enrolled').onclick = startScan;
+$('btn-done').onclick = () => { stopScan(); app.reset(); };
 </script>
 </body>
 </html>

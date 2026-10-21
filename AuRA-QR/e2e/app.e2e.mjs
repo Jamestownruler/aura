@@ -105,6 +105,40 @@ try {
   check('no remote script tags — storage.js rests on this',
     await s.eval(`[...document.querySelectorAll('script[src]')].filter(x => !x.src.startsWith(location.origin)).length === 0`));
 
+  // The stronger version of the same rule. "No remote resources" is the rule;
+  // a script tag is only the way it used to be broken. A stylesheet, an image
+  // or a @font-face from another origin is just as much a third party on the
+  // page, and a remote FONT is the one that would break the app offline as
+  // well as the security argument.
+  const remoteResources = await s.eval(`(() => {
+    const offenders = [];
+    const isLocal = (url) => {
+      if (!url) return true;
+      if (url.startsWith('#') || url.startsWith('data:') || url.startsWith('blob:')) return true;
+      try { return new URL(url, location.href).origin === location.origin; }
+      catch { return false; }
+    };
+    for (const el of document.querySelectorAll('[src], [href]')) {
+      const url = el.getAttribute('src') || el.getAttribute('href');
+      if (!isLocal(url)) offenders.push(el.tagName + ' ' + url);
+    }
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try { rules = sheet.cssRules; } catch { continue; }
+      for (const rule of rules) {
+        if (rule.type !== 5) continue; // CSSFontFaceRule
+        const src = rule.style.getPropertyValue('src') || '';
+        for (const m of src.matchAll(/url\(['\"]?([^'\")]+)['\"]?\)/g)) {
+          if (!isLocal(m[1])) offenders.push('@font-face ' + m[1]);
+        }
+      }
+    }
+    return offenders;
+  })()`);
+  check('no remote resources of any kind - storage.js rests on this',
+    remoteResources.length === 0,
+    remoteResources.length ? remoteResources.join(', ') : 'scripts, styles, images and fonts are all same-origin');
+
   // --- camera path, entered the way a student enters it -------------------
   await s.eval(`document.getElementById('btn-scan-unenrolled').click()`);
   await waitFor(s, `window.__auraApp.state === 'enrolled'`, { label: 'enrolment via camera' });

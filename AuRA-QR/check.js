@@ -15,7 +15,7 @@
 import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, extname, normalize } from 'node:path';
 import { findBrowser } from './e2e/cdp.mjs';
@@ -112,6 +112,71 @@ for (const suite of SUITES) {
     if (proc.status !== 0 && !/FAIL/.test(output)) {
       console.log(`      ${C.red}${output.trim().split('\n').slice(-6).join('\n      ')}${C.reset}`);
     }
+  }
+}
+
+// ------------------------------------------------------ the precache contract
+
+// Every local asset the page pulls in must be in the service worker's
+// PRECACHE list, and the file must exist.
+//
+// WHY THIS IS ITS OWN GATE
+//   A precache entry that 404s does not fail quietly: cache.addAll() rejects
+//   on the first miss, the whole install fails, and the app has NO service
+//   worker - so it works online and is silently offline-broken. That is the
+//   exact split that passed every online test before.
+//
+//   The second half is the subtler one: the page referencing a file the
+//   precache does not have. The service worker installs fine, the file 404s
+//   offline, and the app renders in the wrong typeface with no error at all.
+//   The fonts are the live example: a remote font would break offline AND the
+//   security argument, and a local font that is not precached breaks offline
+//   alone.
+{
+  const pwaHtml = readFileSync(join(HERE, 'pwa', 'index.html'), 'utf8');
+  const swSrc = readFileSync(join(HERE, 'pwa', 'sw.js'), 'utf8');
+
+  const precacheBlock = swSrc.match(/const\s+PRECACHE\s*=\s*\[([\s\S]*?)\]/);
+  const precached = new Set(
+    precacheBlock
+      ? [...precacheBlock[1].matchAll(/'([^']+)'/g)].map((m) => m[1].replace(/^\.\//, ''))
+      : [],
+  );
+
+  // Everything the page pulls in that is same-origin: the HTML's src/href, the
+  // CSS url()s, AND the module graph. The module graph is the one that is easy
+  // to forget - a new import in app.js is invisible to an HTML scan, and the
+  // app then works online and is offline-broken.
+  const referenced = new Set();
+  const addLocal = (url) => {
+    if (!url) return;
+    if (/^(https?:|data:|blob:|#|mailto:)/i.test(url)) return;
+    referenced.add(url.replace(/^\.\//, ''));
+  };
+  for (const m of pwaHtml.matchAll(/(?:src|href)\s*=\s*["']([^"']+)["']/g)) addLocal(m[1]);
+  for (const m of pwaHtml.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/g)) addLocal(m[1]);
+  for (const file of ['app.js', 'scanner.mjs', 'qr-render.js', 'jsqr-adapter.mjs', 'hmac-webcrypto.js', 'hmac-core.js', 'payloads.js', 'storage.js']) {
+    const js = readFileSync(join(HERE, 'pwa', file), 'utf8');
+    for (const m of js.matchAll(/from\s+['"]\.\/([^'"]+)['"]/g)) addLocal(m[1]);
+    for (const m of js.matchAll(/import\(\s*['"]\.\/([^'"]+)['"]\s*\)/g)) addLocal(m[1]);
+  }
+
+  const missingFromPrecache = [...referenced].filter((p) => p !== '' && !precached.has(p));
+  const notOnDisk = [...referenced].filter((p) => p !== '' && !existsSync(join(HERE, 'pwa', p)));
+
+  if (missingFromPrecache.length === 0) {
+    console.log(`  ${C.green}ok${C.reset}  ${'PWA assets are precached'.padEnd(32)} ${referenced.size} referenced, all in PRECACHE`);
+    results.push({ ok: true, passed: 1, total: 1 });
+  } else {
+    console.log(`  ${C.red}FAIL${C.reset}  ${'PWA assets are precached'.padEnd(32)} ${missingFromPrecache.join(', ')}`);
+    results.push({ ok: false, passed: 0, total: 1 });
+  }
+  if (notOnDisk.length === 0) {
+    console.log(`  ${C.green}ok${C.reset}  ${'PWA assets exist on disk'.padEnd(32)} ${referenced.size} checked`);
+    results.push({ ok: true, passed: 1, total: 1 });
+  } else {
+    console.log(`  ${C.red}FAIL${C.reset}  ${'PWA assets exist on disk'.padEnd(32)} ${notOnDisk.join(', ')}`);
+    results.push({ ok: false, passed: 0, total: 1 });
   }
 }
 

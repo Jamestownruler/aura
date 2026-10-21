@@ -33,10 +33,14 @@ import { fileURLToPath } from 'node:url';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const ICON_DIR = join(ROOT, 'pwa', 'icons');
 
-// The app's palette, from pwa/index.html :root.
-const BG = [0x0b, 0x10, 0x20];
-const INK = [0xee, 0xf2, 0xff];
-const OK = [0x35, 0xd0, 0x7f];
+// The app's palette, from pwa/index.html :root, and the kiosk's theme file.
+//
+// Aurora 600 (#5B5BD6) for the ground and white for the mark: flat, no
+// gradient, no gloss. The launcher icon and the app's hero tile are the same
+// mark in the same treatment, and the kiosk's icon is being brought onto the
+// same system.
+const BG = [0x5b, 0x5b, 0xd6];
+const INK = [0xff, 0xff, 0xff];
 
 /** Supersampling factor. 4 means edges are averaged over 16 samples. */
 const SS = 4;
@@ -103,17 +107,24 @@ function encodePng(width, height, rgba) {
 /**
  * The glyph, in normalised 0..1 coordinates, before any per-variant scaling.
  *
- * Three finder squares (the corner marks of a QR code) and one green disc
- * where the fourth corner would be.
+ * The QR finder pattern: three rounded-square outlines, in the places a QR
+ * code puts them (top-left, top-right, bottom-left). It is the thing this app
+ * is about, and it is the same mark the PWA's own hero tile draws, so the
+ * launcher icon and the app agree.
+ *
+ * FLAT, ON AURORA, NO GLOSS.
+ *   The kiosk's icon was a glossy white "A" on azure #399DFC - a blue that is
+ *   not in the app's palette at all, with a shine that contradicts the theme
+ *   file's "one light source" rule. These are siblings of that: a flat Aurora
+ *   ground, a white mark, no gradient, no highlight.
  */
 const FINDER = [
-  { x: 0.14, y: 0.14 },
-  { x: 0.56, y: 0.14 },
-  { x: 0.14, y: 0.56 },
+  { x: 0.13, y: 0.13 },
+  { x: 0.57, y: 0.13 },
+  { x: 0.13, y: 0.57 },
 ];
 const FINDER_SIZE = 0.30;
-const STROKE = 0.075;
-const DISC = { x: 0.71, y: 0.71, r: 0.145 };
+const STROKE = 0.072;
 
 /** Signed-distance test for a point inside a rounded-square outline. */
 function inFinderOutline(px, py, f) {
@@ -127,12 +138,6 @@ function inFinderOutline(px, py, f) {
   if (!insideOuter) return false;
   const insideInner = px >= x0 + STROKE && px <= x1 - STROKE && py >= y0 + STROKE && py <= y1 - STROKE;
   return !insideInner;
-}
-
-function inDisc(px, py) {
-  const dx = px - DISC.x;
-  const dy = py - DISC.y;
-  return dx * dx + dy * dy <= DISC.r * DISC.r;
 }
 
 /**
@@ -164,22 +169,15 @@ function renderIcon(size, scale) {
           const gx = 0.5 + (px - 0.5) / scale;
           const gy = 0.5 + (py - 0.5) / scale;
           if (gx < 0 || gx > 1 || gy < 0 || gy > 1) continue;
-          if (FINDER.some((f) => inFinderOutline(gx, gy, f)) || inDisc(gx, gy)) hits++;
+          if (FINDER.some((f) => inFinderOutline(gx, gy, f))) hits++;
         }
       }
 
       if (hits > 0) {
         const coverage = hits / (SS * SS);
-        const colour = inDisc(
-          0.5 + (((x + 0.5) / size - 0.5) / scale),
-          0.5 + (((y + 0.5) / size - 0.5) / scale)
-        )
-          ? OK
-          : INK;
-        r = Math.round(BG[0] + (colour[0] - BG[0]) * coverage);
-        g = Math.round(BG[1] + (colour[1] - BG[1]) * coverage);
-        b = Math.round(BG[2] + (colour[2] - BG[2]) * coverage);
-        a = Math.round(255 * coverage);
+        r = Math.round(BG[0] + (INK[0] - BG[0]) * coverage);
+        g = Math.round(BG[1] + (INK[1] - BG[1]) * coverage);
+        b = Math.round(BG[2] + (INK[2] - BG[2]) * coverage);
         // The background is opaque; a partly covered pixel keeps full alpha so
         // the launcher never shows a dark halo around the glyph.
         a = 255;

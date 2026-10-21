@@ -22,11 +22,39 @@ scanner.mjs  jsqr-adapter.mjs  payloads.js
 hmac-core.js  hmac-webcrypto.js
 icons/icon-192.png  icons/icon-512.png
 icons/icon-maskable-512.png  icons/apple-touch-icon.png
+fonts/JetBrainsMono-Regular.woff2  fonts/JetBrainsMono-ExtraBold.woff2
 vendor/jsQR.esm.js  vendor/qrcode-generator.esm.js
 ```
 
 Everything else in `pwa/` is test-only and is not shipped: `selftest.html`,
 `vectors.js`, and the `*.test.js` files.
+
+### The fonts are self-hosted, and they are precached
+
+The phone's number and the kiosk's keypad are the same typeface - JetBrains
+Mono - so a student reading the number on their phone and typing it on the
+kiosk is reading one product on two devices.
+
+A Google Fonts `<link>` is not an option: the PWA stores an HMAC secret in
+`localStorage` and its whole security argument rests on there being no
+third-party resource on the page. A remote font is a third-party resource, and
+it would also break the app offline.
+
+So the two weights are **subset and vendored**: `scripts/make-fonts.py` cuts
+JetBrains Mono down to the characters the app can render and writes it as
+woff2. 15.2 KB and 15.3 KB - 30 KB for both, against 112 KB a weight for the
+full TTF.
+
+```bash
+python -m pip install fonttools brotli
+python scripts/make-fonts.py
+```
+
+They are in the service worker's PRECACHE, so they are in the deployed set
+automatically and they are there with the network off. `check.js` asserts that
+every local asset the page pulls in - the HTML, the CSS and the module graph -
+is both on disk and precached, because a precache entry that 404s takes the
+whole service worker install down with it.
 
 ### The icons are not optional
 
