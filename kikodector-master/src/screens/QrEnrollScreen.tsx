@@ -1,6 +1,6 @@
 import { AlertTriangle, Check, KeyRound, Smartphone } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { BackButton } from '../components/ui/BackButton';
 import { Glass } from '../components/ui/Glass';
@@ -208,7 +208,21 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
           <Text style={styles.empty}>No students on this device yet.</Text>
         ) : (
           <Glass style={styles.listGlass}>
-            <View style={styles.listScroll}>
+            {/*
+              A REAL ScrollView. This was a plain View with a maxHeight,
+              which does not scroll - it CLIPS. With more students than fit,
+              the ones below the fold were unreachable: no scroll, and the
+              Glass has overflow hidden, so they were simply gone.
+
+              The style is still called listScroll, which is the clue that a
+              ScrollView used to be here and something replaced it with a
+              View.
+            */}
+            <ScrollView
+              style={styles.listScroll}
+              contentContainerStyle={styles.listScrollContent}
+              showsVerticalScrollIndicator={false}
+            >
               {students.map((student) => {
                 const has = enrolledLrns.has(student.lrn);
                 return (
@@ -294,7 +308,7 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
                   </View>
                 );
               })}
-            </View>
+            </ScrollView>
           </Glass>
         )}
       </View>
@@ -333,8 +347,14 @@ const makeStyles = (c: AppPalette) =>
     error: { fontSize: 13, fontWeight: '600', color: c.danger, marginBottom: 8 },
 
     listWrap: { flex: 1, minHeight: 0 },
-    listGlass: { maxHeight: 380, borderRadius: 18, overflow: 'hidden' },
-    listScroll: { maxHeight: 380 },
+    // The Glass is the BOUNDED BOX: it takes the space the screen has left,
+    // up to 380. The ScrollView inside it then has a height to scroll
+    // within. Without a bounded parent a ScrollView just grows to fit its
+    // content, and nothing scrolls.
+    listGlass: { flex: 1, maxHeight: 380, borderRadius: 18, overflow: 'hidden' },
+    listScroll: { flex: 1 },
+    // The last row must not sit flush against the rounded clip.
+    listScrollContent: { paddingBottom: 10 },
     row: {
       minHeight: 64,
       flexDirection: 'row',

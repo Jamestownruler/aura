@@ -12,6 +12,7 @@ import { AURA_QR_APP_URL, isAuraQrHosted } from '@/features/biometrics/qr/hostin
 import { enrollmentService } from '@/services/enrollmentService';
 import { storageService, AppSettings } from '@/services/storageService';
 import { haptic } from '@/utils/haptics';
+import { canEncryptNow } from '@/utils/templateVault';
 import { useThemeMode, useAppLayout, useAppColors } from '@/theme/ThemeContext';
 
 type Stage = 'gate' | 'menu' | 'change-pin' | 'delete' | 'date';
@@ -161,6 +162,24 @@ function MenuStage({ settings, onChangePin, onEnrolPhones, onDeleteStudent, onDe
   const qrHosted = useMemo(() => isAuraQrHosted(), []);
 
   /**
+   * Can this device encrypt right now?
+   *
+   * null = not asked yet. The answer is a PROBE - it actually encrypts and
+   * decrypts a test string - so it describes the Keystore and the CSPRNG as
+   * they are at this moment, not as they were at some point in the past.
+   */
+  const [vaultOk, setVaultOk] = useState<boolean | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void canEncryptNow().then((ok) => {
+      if (!cancelled) setVaultOk(ok);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  /**
    * Open the PWA in the system browser rather than an in-app webview.
    *
    * A webview is the wrong tool here for a reason that is easy to miss: the
@@ -184,6 +203,29 @@ function MenuStage({ settings, onChangePin, onEnrolPhones, onDeleteStudent, onDe
     <ScrollView contentContainerStyle={styles.menuScroll} showsVerticalScrollIndicator={false}>
       <View style={styles.menuIntro}>
         <Text style={styles.menuHeadline}>Manage what AuRA stores on this device.</Text>
+      </View>
+
+      {/*
+        THE VAULT STATUS. This line exists because the vault failed silently
+        for a while: the device had no CSPRNG, so the Keystore key could not
+        be created, so every enrolment landed on disk in the CLEAR while the
+        app reported nothing. A teacher has to be able to see whether this
+        device is encrypting, and it has to be at the top of the list where
+        it is read rather than buried.
+      */}
+      <View style={[styles.vaultRow, vaultOk ? styles.vaultRowOk : styles.vaultRowBad]}>
+        <View style={styles.vaultCopy}>
+          <Text style={styles.vaultTitle}>
+            {vaultOk === null ? 'Checking encryption…' : vaultOk ? 'Encryption on' : 'Encryption OFF'}
+          </Text>
+          <Text style={styles.vaultText}>
+            {vaultOk === null
+              ? 'Asking the device whether it can encrypt.'
+              : vaultOk
+                ? 'Enrolled templates and check-in keys are encrypted at rest.'
+                : 'This device cannot encrypt. New check-in keys are refused rather than stored in the clear.'}
+          </Text>
+        </View>
       </View>
 
       <View>
@@ -823,6 +865,35 @@ const makeStyles = (c: AppPalette) => StyleSheet.create({
     ...Type.headline,
     color: c.text,
     marginTop: 6,
+  },
+  // The vault status strip. A left rule rather than a tinted tile, so it
+  // reads as a line of information and not as a button.
+  vaultRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginBottom: 16,
+    paddingLeft: 12,
+    borderLeftWidth: 3,
+  },
+  vaultRowOk: {
+    borderLeftColor: c.success,
+  },
+  vaultRowBad: {
+    borderLeftColor: c.danger,
+  },
+  vaultCopy: {
+    flex: 1,
+  },
+  vaultTitle: {
+    ...Type.caption,
+    color: c.text,
+  },
+  vaultText: {
+    ...Type.micro,
+    color: c.textSecondary,
+    marginTop: 3,
+    lineHeight: 16,
   },
   menuPress: {
     marginBottom: 12,

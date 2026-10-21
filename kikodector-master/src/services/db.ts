@@ -298,6 +298,28 @@ async function migrate(db: SQLiteDatabase): Promise<void> {
 
 // ---------------------------------------------------------------- helpers
 
+/**
+ * TWO POLICIES, AND THE DIFFERENCE IS THE WHOLE POINT
+ *
+ * BIOMETRIC MATERIAL (a face template, a palm ridge code) falls back to
+ * plaintext. The vault's stated policy is "must not break attendance", and
+ * that is right: a device whose Keystore is broken should still be able to
+ * take a check-in. The fallback is now LOUD - `didFallBackToPlaintext()`
+ * reports it and the app can say so - but it is still a fallback.
+ *
+ * A CREDENTIAL (the QR secret, the research-server token) does NOT. Those
+ * are not "biometrics we would rather keep": the QR secret is what lets
+ * somebody check in as that learner, for as long as it is valid. Writing one
+ * in plaintext means anyone holding the database file can check in as that
+ * student until the secret is rotated.
+ *
+ * So `sealCredential` returns null when the vault is unavailable and the
+ * caller REFUSES. `setQrSecret` already had that check - an
+ * `if (!sealed) throw` - and it could never fire, because the helper had
+ * already fallen back to plaintext underneath it. That is what "the
+ * encrypting was not actually working" was.
+ */
+
 /** AES-GCM envelope (templateVault) or null when no vault is available. */
 async function sealTemplate(plain: number[] | undefined): Promise<string | null> {
   if (!plain || plain.length === 0) return null;
@@ -327,6 +349,18 @@ async function sealString(plain: string | undefined | null): Promise<string | nu
   if (!plain) return null;
   const sealed = await encryptPayload(plain);
   return sealed ?? JSON.stringify(plain); // legacy plaintext fallback
+}
+
+/**
+ * Seal a CREDENTIAL. No plaintext fallback, ever.
+ *
+ * Returns null when the vault is unavailable, and the caller must refuse to
+ * store. See the note above the two policies: a credential in plaintext is
+ * not a degraded biometric, it is a check-in that anyone can forge.
+ */
+async function sealCredential(plain: string | undefined | null): Promise<string | null> {
+  if (!plain) return null;
+  return encryptPayload(plain);
 }
 
 async function openString(vault: string | null): Promise<string | undefined> {
@@ -937,7 +971,10 @@ export const dbService = {
    */
   async setQrSecret(lrn: string, secretBase32: string): Promise<void> {
     const db = await getDb();
-    const sealed = await sealString(secretBase32);
+    // A CREDENTIAL. No plaintext fallback: this check used to be dead code,
+    // because sealString fell back to plaintext underneath it, so the secret
+    // was stored in the clear while the code believed it was protected.
+    const sealed = await sealCredential(secretBase32);
     if (!sealed) throw new Error('qr: no vault available, secret not stored');
     await db.runAsync(
       `INSERT INTO qr_secrets (lrn, secret_vault, created_at, updated_at)
@@ -972,6 +1009,75 @@ export const dbService = {
   async deleteQrSecret(lrn: string): Promise<void> {
     const db = await getDb();
     await db.runAsync('DELETE FROM qr_secrets WHERE lrn = ?', lrn);
+  },
+
+  /**
+   * The one-time repairs, run at startup.
+   *
+   * Call this AFTER the first getDb() has resolved. It is deliberately
+   * fire-and-forget: a repair must never hold the app on the splash screen,
+   * and a failure here must never stop the app from booting.
+   */
+  async runStartupRepairs(): Promise<void> {
+    try {
+      const repaired = await dbService.resealPlaintextQrSecrets();
+      if (repaired > 0) {
+        console.log(`vault: re-sealed ${repaired} secret(s) that had been stored in the clear`);
+      }
+    } catch (error) {
+      console.warn('vault: startup repair did not finish', error);
+    }
+  },
+
+  /**
+   * Re-seal any QR secret that was written in the clear.
+   *
+   * WHY THIS IS NEEDED, AND WHY IT EXISTS AT ALL
+   *   For a while the device had no CSPRNG, so the vault could not create its
+   *   key, so every enrolment fell back to plaintext. The app stored the
+   *   learner's HMAC secret in the clear and believed it was protected.
+   *
+   *   The CSPRNG is fixed, so the vault works now - but the rows already on
+   *   disk are still plaintext, and nothing would ever rewrite them: a secret
+   *   is only written on enrolment. This is the sweep that closes that gap.
+   *
+   *   It is a REPAIR, not a migration: the rows are valid either way, and
+   *   reading them still works, because `openString` understands both.
+   *
+   * @returns how many secrets were re-sealed
+   */
+  async resealPlaintextQrSecrets(): Promise<number> {
+    const db = await getDb();
+    const rows = await db.getAllAsync<{ lrn: string; secret_vault: string }>(
+      'SELECT lrn, secret_vault FROM qr_secrets',
+    );
+
+    let repaired = 0;
+    for (const row of rows) {
+      let isEnvelope = false;
+      try {
+        isEnvelope = isVaultEnvelope(JSON.parse(row.secret_vault));
+      } catch {
+        isEnvelope = false;
+      }
+      if (isEnvelope) continue;
+
+      // openString reads the legacy plaintext, and sealCredential writes the
+      // envelope. Between them, the row goes from readable-in-the-clear to
+      // encrypted, with no change to what it means.
+      const plain = await openString(row.secret_vault);
+      if (!plain) continue;
+      const sealed = await sealCredential(plain);
+      if (!sealed) break; // the vault is unavailable; stop rather than spin
+      await db.runAsync(
+        'UPDATE qr_secrets SET secret_vault = ?, updated_at = ? WHERE lrn = ?',
+        sealed,
+        nowIso(),
+        row.lrn,
+      );
+      repaired += 1;
+    }
+    return repaired;
   },
 
   // -------------------------------------------------------------- pin state
@@ -1073,8 +1179,13 @@ export const dbService = {
   },
 
   async setSyncToken(token: string): Promise<void> {
-    const sealed = await sealString(token);
-    await this.setSetting(SYNC_TOKEN_SETTING_KEY, sealed ?? token);
+    // A CREDENTIAL, for the same reason as the QR secret: a token in
+    // plaintext on disk is a token anyone with the file can use.
+    const sealed = await sealCredential(token);
+    if (!sealed) {
+      throw new Error('sync: no vault available, token not stored');
+    }
+    await this.setSetting(SYNC_TOKEN_SETTING_KEY, sealed);
   },
 
   async clearSyncToken(): Promise<void> {

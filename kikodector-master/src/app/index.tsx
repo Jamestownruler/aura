@@ -98,6 +98,10 @@ function AppShell() {
         }
       })
       .catch((error) => console.error('Failed to load last class:', error));
+    // The one-time vault repair. It has to run AFTER the database is open,
+    // and it must not be awaited: a slow repair must not hold the app on the
+    // splash screen.
+    void dbService.runStartupRepairs();
     return () => {
       cancelled = true;
     };

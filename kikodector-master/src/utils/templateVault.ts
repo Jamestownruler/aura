@@ -132,11 +132,55 @@ export function isVaultEnvelope(value: unknown): value is VaultEnvelope {
   );
 }
 
+/**
+ * Did anything on this device fall back to storing material in the clear?
+ *
+ * The answer matters and nobody could ask it before: a vault that cannot
+ * create its key used to make every enrolment land on disk in PLAINTEXT,
+ * and the app said nothing. `setQrSecret` even had a check for it — an
+ * `if (!sealed) throw` — that could never fire, because the sealing helper
+ * had already fallen back to plaintext.
+ *
+ * So the vault state is now observable. The Settings screen can say "this
+ * device is not encrypting", which is the difference between a student whose
+ * biometric is protected and one whose biometric is a row of floats in a
+ * SQLite file.
+ */
+let plaintextFallbackUsed = false;
+export const didFallBackToPlaintext = (): boolean => plaintextFallbackUsed;
+
+/** Reset the flag, so a caller can measure "did THIS operation degrade". */
+export const resetPlaintextFallback = (): void => {
+  plaintextFallbackUsed = false;
+};
+
+/**
+ * Can this device encrypt right now?
+ *
+ * A probe, not a historical flag: it actually encrypts and decrypts a test
+ * string, so the answer is about the Keystore and the CSPRNG as they are at
+ * this moment. The Settings screen asks it, because "this device is not
+ * encrypting anything" is something a teacher has to be able to SEE.
+ */
+export async function canEncryptNow(): Promise<boolean> {
+  try {
+    const sealed = await encryptPayload('aura-vault-probe');
+    if (!sealed) return false;
+    const opened = await decryptPayload(sealed);
+    return opened === 'aura-vault-probe';
+  } catch {
+    return false;
+  }
+}
+
 export async function encryptPayload(plaintext: string): Promise<string | null> {
   try {
     const gcm = loadGcm();
     const key = await getOrCreateKey();
-    if (!gcm || !key) return null;
+    if (!gcm || !key) {
+      plaintextFallbackUsed = true;
+      return null;
+    }
 
     const iv = randomBytes(IV_BYTES);
     const cipher = gcm(key, iv);
@@ -149,7 +193,12 @@ export async function encryptPayload(plaintext: string): Promise<string | null> 
     };
     return JSON.stringify(envelope);
   } catch (error) {
-    console.warn('Template encrypt failed; will persist plaintext:', error);
+    plaintextFallbackUsed = true;
+    console.error(
+      'VAULT UNAVAILABLE: this material will be stored UNENCRYPTED. ' +
+        'The Keystore key could not be read or created.',
+      error,
+    );
     return null;
   }
 }
