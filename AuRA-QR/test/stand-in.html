@@ -107,7 +107,7 @@
 
 <div>
   <label for="challenge">Kiosk challenge (aura://c&hellip;)</label>
-  <textarea id="challenge" placeholder="aura://c?v=1&lrn=1070114160064&nonce=…" spellcheck="false"></textarea>
+  <textarea id="challenge" placeholder="aura://c?v=1&lrn=107901160027&nonce=…" spellcheck="false"></textarea>
 </div>
 
 <div class="row">
@@ -200,7 +200,7 @@ $('sample').addEventListener('click', async () => {
   const nonce = [...crypto.getRandomValues(new Uint8Array(16))]
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('');
-  $('challenge').value = encodeChallenge({ lrn: '1070114160064', nonce });
+  $('challenge').value = encodeChallenge({ lrn: '107901160027', nonce });
   void answer();
 });
 </script>

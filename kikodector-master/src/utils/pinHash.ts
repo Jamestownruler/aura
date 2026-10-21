@@ -157,10 +157,17 @@ function randomBytes(length: number): Uint8Array {
     webCrypto.getRandomValues(bytes);
     return bytes;
   }
-  for (let i = 0; i < length; i++) {
-    bytes[i] = Math.floor(Math.random() * 256);
-  }
-  return bytes;
+  // A salt from Math.random is a silent downgrade: the salt's whole job is to
+  // defeat rainbow tables, and a predictable one does not. The app installs a
+  // real CSPRNG at startup (react-native-get-random-values, imported first in
+  // src/app/_layout.tsx), and node has Web Crypto natively, so this is only
+  // reachable if both are missing - in which case failing loudly beats
+  // quietly weakening the salt.
+  throw new Error(
+    'No CSPRNG available: the salt for this hash would be predictable. ' +
+      'react-native-get-random-values must be imported before anything that ' +
+      'hashes a secret.'
+  );
 }
 
 function xorBytes(a: Uint8Array, b: Uint8Array): Uint8Array {

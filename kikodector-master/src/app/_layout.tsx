@@ -1,3 +1,22 @@
+/**
+ * THE CSPRNG, FIRST, BEFORE ANYTHING ELSE.
+ *
+ * Hermes does not ship Web Crypto: `globalThis.crypto.getRandomValues` does
+ * not exist on the device. Every secret in this app is generated with it - the
+ * 32-byte vault key, the IV in front of each encrypted template, the PIN salt,
+ * and the per-learner HMAC secret behind the QR factor.
+ *
+ * Without this line, tapping "Set up" on the phone threw
+ * "qr: no CSPRNG available" and the enrolment silently did nothing, and the
+ * vault could not encrypt a template either. The pure modules UNDERNEATH are
+ * written against the Web Crypto API and are Node-testable because node has
+ * it; this line is what makes the DEVICE match that assumption.
+ *
+ * It must stay the FIRST import: it installs the function on the global, and
+ * anything that generates a secret before it runs would fail.
+ */
+import 'react-native-get-random-values';
+
 import { JetBrainsMono_400Regular, JetBrainsMono_700Bold, JetBrainsMono_800ExtraBold, useFonts } from '@expo-google-fonts/jetbrains-mono';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';

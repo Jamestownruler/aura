@@ -14,6 +14,24 @@ import { Motion } from '../../constants/theme';
  * Motion.pressMs via timing (no bounce on the way down); release settles
  * with a critically damped spring. Haptic fires on commit (onPress),
  * never on press-in.
+ *
+ * A WARNING ABOUT `flex: 1` INSIDE A TACTILE
+ *   The `style` prop lands on the Pressable, but the children are wrapped in
+ *   a SEPARATE Animated.View - and a View is a COLUMN. So a `flex: 1` child
+ *   inside a Tactile means grow in the HEIGHT, with a flexBasis of 0%: it
+ *   collapses to nothing and renders as an empty box.
+ *
+ *   The QrEnrollScreen roster rows were exactly that. The name and the LRN
+ *   were `flex: 1` inside a Tactile, so every row rendered TALL AND EMPTY,
+ *   the names were invisible, and the row was untappable.
+ *
+ *   There are two ways out, and the codebase uses both. Either the copy is a
+ *   direct child of a ROW - a View with flexDirection 'row' - where `flex: 1`
+ *   means width, which is what the home screen's roster rows do. Or the
+ *   children carry no flex at all, take their height from their own content
+ *   and their width from the Pressable.
+ *
+ *   If a Tactile's content is invisible, this is why.
  */
 interface TactileProps extends PressableProps {
   children: React.ReactNode;

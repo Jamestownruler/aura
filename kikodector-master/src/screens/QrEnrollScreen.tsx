@@ -213,6 +213,26 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
                 const has = enrolledLrns.has(student.lrn);
                 return (
                   <View key={student.lrn} style={styles.row}>
+                    {/*
+                      THE TEXTS ARE NOT WRAPPED IN A FLEX: 1 VIEW.
+
+                      Tactile renders:
+                        <Pressable style={style}>
+                          <Animated.View>{children}</Animated.View>
+                        </Pressable>
+
+                      The style lands on the Pressable, but the children sit
+                      in a separate Animated.View - a COLUMN. A `flex: 1` child
+                      in a column means grow in the HEIGHT, with a flexBasis
+                      of 0%: it collapses to nothing.
+
+                      The name and the LRN used to be in exactly that, which
+                      is why the rows rendered tall and EMPTY, with the names
+                      invisible and the row untappable. Now they are plain
+                      Texts with no flex at all: they take their height from
+                      their content, and their width from the row, which
+                      is a ROW, so it works.
+                    */}
                     <Tactile
                       style={styles.rowMain}
                       onPress={() => {
@@ -221,12 +241,12 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
                       accessibilityLabel={`Enrol ${student.name}'s phone`}
                       accessibilityRole="button"
                     >
-                      <View style={styles.rowCopy}>
-                        <Text style={styles.rowName} numberOfLines={1}>
-                          {student.name}
-                        </Text>
-                        <Text style={styles.rowId}>LRN {student.lrn}</Text>
-                      </View>
+                      <Text style={styles.rowName} numberOfLines={1}>
+                        {student.name}
+                      </Text>
+                      <Text style={styles.rowId} numberOfLines={1}>
+                        LRN {student.lrn}
+                      </Text>
                     </Tactile>
                     {has ? (
                       // The way to UNDO an enrolment.
@@ -250,10 +270,26 @@ export function QrEnrollScreen({ students, onBack }: { students: QrEnrollStudent
                         <Text style={styles.chipRemove}>remove</Text>
                       </Tactile>
                     ) : (
-                      <View style={[styles.chip, styles.chipOff]}>
+                      // The "Set up" chip was a plain View that LOOKED like a
+                      // button: a phone icon and the word "Set up" in a
+                      // bordered pill. Tapping it did nothing, because a
+                      // status label is not a control - and a status label
+                      // that reads as an action is a trap, not a label.
+                      //
+                      // So it IS the action now. Both the name and the chip
+                      // start the enrolment, and the chip says so out loud to
+                      // a screen reader.
+                      <Tactile
+                        style={[styles.chip, styles.chipOff, styles.chipButton]}
+                        onPress={() => {
+                          void start(student);
+                        }}
+                        accessibilityLabel={`Set up ${student.name}'s phone`}
+                        accessibilityRole="button"
+                      >
                         <Smartphone size={13} color={colors.textSecondary} strokeWidth={2} />
                         <Text style={styles.chipText}>Set up</Text>
-                      </View>
+                      </Tactile>
                     )}
                   </View>
                 );
@@ -309,8 +345,12 @@ const makeStyles = (c: AppPalette) =>
       borderBottomWidth: 1,
       borderBottomColor: c.hairline,
     },
-    rowCopy: { flex: 1, minWidth: 0 },
-    /** The tappable part of the row: the name and the LRN. */
+    /**
+     * The tappable name. flex: 1 makes it take the width left over by the
+     * chip; the Texts inside it carry no flex, so they take their height from
+     * their content. Putting a `flex: 1` child inside a Tactile is what made
+     * this row invisible - see the comment in the markup.
+     */
     rowMain: { flex: 1, minWidth: 0 },
     rowName: { fontSize: 15, fontWeight: '600', color: c.text },
     rowId: { fontSize: 13, color: c.textSecondary, marginTop: 2 },
@@ -326,8 +366,8 @@ const makeStyles = (c: AppPalette) =>
     },
     chipOff: { borderColor: c.hairline, backgroundColor: c.surface },
     chipOn: { borderColor: c.success },
-    /** The chip is the remove control when the student is enrolled. */
-    chipButton: { paddingVertical: 8 },
+    /** The chip is a control when it says "Set up" or "remove". */
+    chipButton: { paddingVertical: 12 },
     chipText: { fontSize: 11, fontWeight: '700', color: c.textSecondary },
     chipTextOn: { color: c.success },
     /** The action, set apart from the state inside the same control. */
