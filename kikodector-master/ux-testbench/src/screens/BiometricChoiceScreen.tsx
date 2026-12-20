@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Hand, ScanFace, Smartphone } from 'lucide-react';
-import { Avatar, BackButton, Glass, Tactile } from '../components/atoms';
+import { Avatar } from '../components/atoms';
 import type { Biometric, Student } from '../components/atoms';
 import { qrFactor } from '../data/qrFactor';
-import { haptic } from '../data/utils';
+import { ListRow, ListStack, ScreenHeader, StatusPill } from '../components/ui';
 
 /** Port of src/screens/BiometricChoiceScreen.tsx (FaceNet init delay is simulated). */
 export function BiometricChoiceScreen({ student, onBack, onChoose, onChooseQr }: {
@@ -18,72 +18,52 @@ export function BiometricChoiceScreen({ student, onBack, onChoose, onChooseQr }:
   const handleFaceChoice = async () => {
     if (loadingFace) return;
     setLoadingFace(true);
-    // FaceNet init takes seconds on device — the bench keeps the same pause
+    // FaceNet init takes seconds on device - the bench keeps the same pause
     // so the busy state is testable.
     await new Promise((r) => setTimeout(r, 1200));
     setLoadingFace(false);
     onChoose('face');
   };
 
-  const faceAvail = student.hasFace ? 'Face template saved.' : 'No face template, manual check-in.';
-  const palmAvail = student.hasPalm ? 'Palm template saved.' : 'No palm template, manual check-in.';
   // Read once, not per render: enrolling a phone is a teacher task, not
   // something that happens while a student is standing here.
   const [phoneEnrolled] = useState(() => qrFactor.hasFactor(student.lrn || student.id));
 
   return (
     <div className="screen">
-      <div className="capture-header">
-        <BackButton onClick={onBack} />
-        <span className="capture-header-title">Check in as {student.name.split(',')[0].trim()}</span>
-        <div className="header-spacer" />
-      </div>
+      <ScreenHeader title={`Check in as ${student.name.split(',')[0].trim()}`} onBack={onBack} />
       <div className="centered-intro">
         <Avatar student={student} />
         <div className="choice-title">{student.name}</div>
         <div className="choice-subtitle">Pick how to check in.</div>
       </div>
-      <div className="choice-stack">
-        <Tactile
-          variant="card"
-          className={loadingFace ? 'busy' : ''}
+      <ListStack className="choice-stack">
+        <ListRow
+          leading={<span className="choice-icon"><ScanFace size={25} strokeWidth={1.75} /></span>}
+          title="Face check-in"
+          subtitle={loadingFace ? 'Loading face model. One moment.' : 'Look at the camera to verify.'}
+          trailing={student.hasFace ? <StatusPill tone="success">Template saved</StatusPill> : <StatusPill tone="neutral">Manual</StatusPill>}
           disabled={loadingFace}
           ariaLabel="Check in with face"
-          onClick={handleFaceChoice}
-        >
-          <Glass className="choice-card" aria-busy={loadingFace}>
-            <div className="choice-icon"><ScanFace size={27} strokeWidth={1.75} /></div>
-            <div className="choice-copy">
-              <div className="choice-label">Face check-in</div>
-              <div className="choice-detail">{loadingFace ? 'Loading face model. One moment.' : 'Look at the camera to verify.'}</div>
-              <div className={`choice-avail ${student.hasFace ? '' : 'missing'}`}>{faceAvail}</div>
-            </div>
-            {loadingFace && <div className="spinner" aria-hidden style={{ borderTopColor: 'var(--primary)' }} />}
-          </Glass>
-        </Tactile>
-        <Tactile variant="card" ariaLabel="Check in with palm" onClick={() => { haptic.select(); onChoose('palm'); }}>
-          <Glass className="choice-card">
-            <div className="choice-icon"><Hand size={27} strokeWidth={1.75} /></div>
-            <div className="choice-copy">
-              <div className="choice-label">Palm check-in</div>
-              <div className="choice-detail">Hold your palm over the guide.</div>
-              <div className={`choice-avail ${student.hasPalm ? '' : 'missing'}`}>{palmAvail}</div>
-            </div>
-          </Glass>
-        </Tactile>
-        <Tactile variant="card" ariaLabel="Check in with the phone app" onClick={() => { haptic.select(); onChooseQr(); }}>
-          <Glass className="choice-card">
-            <div className="choice-icon"><Smartphone size={27} strokeWidth={1.75} /></div>
-            <div className="choice-copy">
-              <div className="choice-label">Phone check-in</div>
-              <div className="choice-detail">Scan the code on this screen with your phone.</div>
-              <div className={`choice-avail ${phoneEnrolled ? '' : 'missing'}`}>
-                {phoneEnrolled ? 'Phone already set up.' : 'No phone set up yet, ask your teacher.'}
-              </div>
-            </div>
-          </Glass>
-        </Tactile>
-      </div>
+          onClick={() => { void handleFaceChoice(); }}
+        />
+        <ListRow
+          leading={<span className="choice-icon"><Hand size={25} strokeWidth={1.75} /></span>}
+          title="Palm check-in"
+          subtitle="Hold your palm over the guide."
+          trailing={student.hasPalm ? <StatusPill tone="success">Template saved</StatusPill> : <StatusPill tone="neutral">Manual</StatusPill>}
+          ariaLabel="Check in with palm"
+          onClick={() => onChoose('palm')}
+        />
+        <ListRow
+          leading={<span className="choice-icon"><Smartphone size={25} strokeWidth={1.75} /></span>}
+          title="Phone check-in"
+          subtitle="Scan the code on this screen with your phone."
+          trailing={phoneEnrolled ? <StatusPill tone="primary">Set up</StatusPill> : <StatusPill tone="neutral">Not set up</StatusPill>}
+          ariaLabel="Check in with the phone app"
+          onClick={onChooseQr}
+        />
+      </ListStack>
     </div>
   );
 }

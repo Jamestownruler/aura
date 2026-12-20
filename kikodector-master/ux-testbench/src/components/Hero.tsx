@@ -4,8 +4,10 @@ import type { Mode } from '../theme/tokens';
 import { Brand } from './atoms';
 import { useThemeMode } from '../theme/ThemeContext';
 import { formatCurrentTime, formatDate, getDeadline } from '../data/utils';
+import { IconButton } from './ui';
 
-/** Hero — port of components/ui/Hero.tsx (gradient, orbs, class chip, clock). */
+/** Hero - port of components/ui/Hero.tsx. Class Record: ink-blue field, ruled
+ *  texture, class chip, squared clock block. No gradients, no orbs. */
 export function Hero({ mode, late, onSettingsPress, onSwitchClass, className }: {
   mode: Mode;
   late: boolean;
@@ -18,35 +20,40 @@ export function Hero({ mode, late, onSettingsPress, onSwitchClass, className }: 
   const { mode: themeMode, toggle: toggleTheme } = useThemeMode();
 
   return (
-    <div className={`hero ${late ? 'grad-late' : 'grad-regular'}`}>
-      <div className="hero-orb a" />
-      <div className="hero-orb b" />
+    <div className="hero">
       <div className="hero-topbar">
         <div className="hero-brand">
           <Brand />
           {onSwitchClass && (
-            <button type="button" className="class-chip" onClick={onSwitchClass}
+            <button type="button" className="hero-chip" onClick={onSwitchClass}
               aria-label={`Switch class (current: ${className ?? ''})`}>
-              {className ? <span className="class-chip-text">{className}</span> : null}
-              <ArrowLeftRight size={13} strokeWidth={2.0} />
+              {className ? <span className="hero-chip-text">{className}</span> : null}
+              <ArrowLeftRight size={13} strokeWidth={2} />
             </button>
           )}
         </div>
         <div className="hero-actions">
-          <button type="button" className="hero-round" onClick={toggleTheme}
-            aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>
-            {themeMode === 'dark' ? <Sun size={19} strokeWidth={1.75} /> : <Moon size={19} strokeWidth={1.75} />}
-          </button>
-          <button type="button" className="hero-round" onClick={onSettingsPress} aria-label="Settings">
-            <Settings size={19} strokeWidth={1.75} />
-          </button>
+          <IconButton
+            variant="hero"
+            icon={themeMode === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+            label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            onClick={toggleTheme}
+          />
+          <IconButton
+            variant="hero"
+            icon={<Settings size={18} />}
+            label="Settings"
+            onClick={onSettingsPress}
+          />
         </div>
       </div>
       <div className="hero-bottom">
         <div className="hero-copy">
           <div className="hero-date">{formattedDate}</div>
           <div className="hero-title">{late ? 'You are late.' : 'Take attendance.'}</div>
-          <div className="hero-subtitle">{late ? 'Attendance is now marked late.' : `Attendance closes at ${deadline}.`}</div>
+          <div className="hero-subtitle">
+            {late ? 'Attendance is now marked late.' : `Attendance closes at ${deadline}.`}
+          </div>
         </div>
         <ProgressClock mode={mode} late={late} />
       </div>
@@ -54,7 +61,7 @@ export function Hero({ mode, late, onSettingsPress, onSwitchClass, className }: 
   );
 }
 
-/** ProgressClock — port of components/ui/ProgressClock.tsx (day-progress ring). */
+/** ProgressClock - port of components/ui/ProgressClock.tsx (day-progress block). */
 export function ProgressClock({ mode, late }: { mode: Mode; late: boolean }) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
@@ -71,15 +78,16 @@ export function ProgressClock({ mode, late }: { mode: Mode; late: boolean }) {
 
   return (
     <div className="clock-frame" aria-label={`Current time ${time}. ${late ? 'Absent' : cutoff}`}>
-      <div
-        className={`clock-progress ${late ? 'late' : 'ontime'}`}
-        style={{ opacity: 0.28 + progress * 0.72 }}
-      />
       <div className="clock-content">
-        <Clock3 size={14} strokeWidth={1.75} />
-        <div className="clock-word">CLOCK</div>
-        <div className="clock-time">{time}</div>
-        <div className={`clock-cutoff ${late ? 'late' : ''}`}>{late ? 'Absent' : cutoff}</div>
+        <span className="clock-word"><Clock3 size={12} strokeWidth={1.75} /> CLOCK</span>
+        <span className="clock-time">{time}</span>
+        <span className={`clock-cutoff ${late ? 'late' : ''}`}>{late ? 'Absent' : cutoff}</span>
+        <span className="clock-track" aria-hidden>
+          <span
+            className={`clock-fill ${late ? 'late' : ''}`}
+            style={{ width: `${Math.round(progress * 100)}%` }}
+          />
+        </span>
       </div>
     </div>
   );

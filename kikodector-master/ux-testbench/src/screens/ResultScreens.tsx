@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, Check, CircleCheck, ShieldAlert, ShieldCheck, Sparkles, X } from 'lucide-react';
+import { AlertCircle, Check, CircleCheck, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { Avatar, Brand } from '../components/atoms';
 import type { Student } from '../components/atoms';
 import { AUTO_RETURN_SECONDS } from '../theme/tokens';
 import type { CheckInMethod } from '../theme/tokens';
 import { useThemeMode } from '../theme/ThemeContext';
+import { Button } from '../components/ui';
 
 /**
- * Ports of src/screens/SuccessScreen.tsx and ErrorScreen.tsx — 6s auto-return
+ * Ports of src/screens/SuccessScreen.tsx and ErrorScreen.tsx - 6s auto-return
  * with the depleting bar; Done/Try Again still work instantly.
- * The result circle keeps its pop-in (completion feedback, the one
- * motivated animation on these screens). Receipts use plain surface
- * plus hairline, never stacked glass.
+ * Class Record: the result mark is an ink stamp (no sparkle, no bounce);
+ * receipts use plain surface plus hairline, never stacked glass.
  */
 
 function useAutoReturn(seconds: number, onReturn: () => void) {
@@ -41,18 +41,14 @@ export function SuccessScreen({ student, biometric, late, onDone }: {
   const secondsLeft = useAutoReturn(AUTO_RETURN_SECONDS, onDone);
 
   return (
-    <div className="screen results--polish" style={{ padding: '12px 20px 24px' }}>
+    <div className="screen results" style={{ padding: '12px 20px 24px' }}>
       <div className="result-top">
         <Brand scheme={mode === 'dark' ? 'aurora' : 'light'} />
         <ShieldCheck size={21} style={{ color }} />
       </div>
       <div className="result-body">
-        <div className={`result-circle ${late ? 'danger' : 'success'} pop-in`}>
-          <CircleCheck size={52} strokeWidth={1.75} />
-          <div className="result-sparkle"><Sparkles size={17} strokeWidth={1.75} /></div>
-        </div>
-        <div className={`result-eyebrow ${late ? 'danger' : 'success'}`}>
-          {late ? 'Checked in late' : 'Checked in on time'}
+        <div className={`result-stamp ${late ? 'danger' : 'success'}`}>
+          <CircleCheck size={50} strokeWidth={1.75} />
         </div>
         <div className="result-title">{late ? 'Recorded as late.' : "You're checked in."}</div>
         <div className="result-subtitle">
@@ -66,14 +62,14 @@ export function SuccessScreen({ student, biometric, late, onDone }: {
           <Avatar student={student} />
           <div className="student-copy">
             <div className="student-name">{student.name}</div>
-            <div className="student-id">LRN {student.id}</div>
+            <div className="student-id">LRN <span className="mono">{student.id}</span></div>
           </div>
           <Check size={20} style={{ color }} />
         </div>
       </div>
-      <button type="button" className={`done-button ${late ? 'danger' : 'success'}`} onClick={onDone} aria-label="Back to home">
+      <Button size="lg" onClick={onDone} aria-label="Back to home">
         Done ({secondsLeft}s)
-      </button>
+      </Button>
       <div className={`bar-track ${late ? 'danger' : 'success'}`}>
         <div className={`bar-fill ${late ? 'danger' : 'success'}`} />
       </div>
@@ -97,18 +93,14 @@ export function ErrorScreen({ biometric, message, onRetry, onAutoReturn }: {
   const secondsLeft = useAutoReturn(AUTO_RETURN_SECONDS, onAutoReturn);
 
   return (
-    <div className="screen results--polish" style={{ padding: '12px 20px 24px' }}>
+    <div className="screen results" style={{ padding: '12px 20px 24px' }}>
       <div className="result-top">
         <Brand scheme={mode === 'dark' ? 'aurora' : 'light'} />
         <ShieldAlert size={21} color="var(--danger)" />
       </div>
       <div className="result-body">
-        <div className="result-circle danger pop-in">
-          <AlertCircle size={52} strokeWidth={1.75} />
-          <div className="result-sparkle"><X size={17} strokeWidth={1.75} /></div>
-        </div>
-        <div className="result-eyebrow danger">
-          {biometric === 'qr' ? 'Not verified' : 'Not recognized'}
+        <div className="result-stamp danger">
+          <AlertCircle size={50} strokeWidth={1.75} />
         </div>
         <div className="result-title">
           {biometric === 'qr' ? 'That code did not verify.' : 'We could not match that scan.'}
@@ -136,12 +128,12 @@ export function ErrorScreen({ biometric, message, onRetry, onAutoReturn }: {
           </div>
         </div>
       </div>
-      <button type="button" className="done-button danger" onClick={onRetry} aria-label="Try scanning again">
+      <Button size="lg" onClick={onRetry} aria-label="Try scanning again">
         Try again
-      </button>
-      <button type="button" className="secondary-home" onClick={onAutoReturn} aria-label="Back to home">
+      </Button>
+      <Button variant="quiet" onClick={onAutoReturn} aria-label="Back to home">
         Back to home
-      </button>
+      </Button>
       <div className="auto-return-text">Returning to home in {secondsLeft}s</div>
       <div className="bar-track danger">
         <div className="bar-fill danger" />

@@ -1,0 +1,5 @@
+# Bench-local artifacts: the source, docs and testthemes stay tracked.
+node_modules/
+dist/
+.impeccable/
+*.log

@@ -8,6 +8,7 @@ import {
 import type { RidgeFusionMode } from '../theme/tokens';
 import { loadScanOutcome, saveScanOutcome } from '../sim/recognition';
 import type { ScanOutcome } from '../sim/recognition';
+import { Button, SegmentedControl, Sheet } from './ui';
 
 /**
  * Port of components/demo/DemoThresholdSheet.tsx — plus one BENCH-only block
@@ -45,9 +46,8 @@ export function DemoThresholdSheet({
         aria-label="Close demo thresholds"
         onClick={onClose}
       />
-      <div className="demo-sheet fade-down">
+      <Sheet className="demo-sheet">
         <div className="demo-handle" />
-        <div className="demo-kicker">Demo</div>
         <div className="demo-title">Demo thresholds</div>
         <div className="demo-lede">Lower bars accept more easily. Student records never change.</div>
 
@@ -77,24 +77,16 @@ export function DemoThresholdSheet({
                 Demo mode: palm ridges can only confirm a match. General mode: they can also reject one.
               </div>
             </div>
-            <div className="ridge-seg">
-              <button
-                type="button"
-                className={`ridge-seg-btn ${ridgeMode === 'demo' ? 'on' : ''}`}
-                onClick={() => { haptic.select(); onChangeRidgeMode('demo'); }}
-                aria-label="Ridge fusion demo mode"
-              >
-                Demo
-              </button>
-              <button
-                type="button"
-                className={`ridge-seg-btn ${ridgeMode === 'general' ? 'on' : ''}`}
-                onClick={() => { haptic.select(); onChangeRidgeMode('general'); }}
-                aria-label="Ridge fusion general mode"
-              >
-                General
-              </button>
-            </div>
+            <SegmentedControl
+              ariaLabel="Ridge fusion mode"
+              value={ridgeMode}
+              onChange={onChangeRidgeMode}
+              options={[
+                { value: 'demo', label: 'Demo' },
+                { value: 'general', label: 'General' },
+              ]}
+              className="ridge-seg"
+            />
           </div>
           <button
             type="button"
@@ -122,24 +114,21 @@ export function DemoThresholdSheet({
                 Random mimics a real device day. Pass/Fail force the outcome so every result screen is reachable.
               </div>
             </div>
-            <div className="bench-outcome">
-              {(['random', 'pass', 'fail'] as ScanOutcome[]).map((option) => (
-                <button
-                  key={option}
-                  type="button"
-                  className={`bench-outcome-btn ${outcome === option ? 'on' : ''}`}
-                  onClick={() => { haptic.select(); setOutcome(option); saveScanOutcome(option); }}
-                  aria-pressed={outcome === option}
-                >
-                  {option === 'random' ? 'Random' : option === 'pass' ? 'Pass' : 'Fail'}
-                </button>
-              ))}
-            </div>
+            <SegmentedControl
+              ariaLabel="Next scan result"
+              value={outcome}
+              onChange={(option) => { setOutcome(option); saveScanOutcome(option); }}
+              options={[
+                { value: 'random', label: 'Random' },
+                { value: 'pass', label: 'Pass' },
+                { value: 'fail', label: 'Fail' },
+              ]}
+              className="bench-outcome"
+            />
           </div>
-          <button
-            type="button"
-            className="demo-reset danger-row"
-            style={{ marginTop: 8 }}
+          <Button
+            variant="danger"
+            className="demo-reset"
             onClick={() => {
               haptic.error();
               resetBenchData();
@@ -149,22 +138,22 @@ export function DemoThresholdSheet({
             }}
           >
             Reset bench data (rosters, attendance, PIN)
-          </button>
+          </Button>
         </div>
 
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           className="demo-reset"
           disabled={!dirty}
-          onClick={() => { haptic.select(); onReset(); }}
+          onClick={onReset}
           aria-label="Reset thresholds to defaults"
         >
           Reset to defaults
-        </button>
-        <button type="button" className="demo-reset primary" onClick={onClose} aria-label="Close demo thresholds">
+        </Button>
+        <Button className="demo-reset" onClick={onClose} aria-label="Close demo thresholds">
           Done
-        </button>
-      </div>
+        </Button>
+      </Sheet>
     </div>
   );
 }
@@ -201,6 +190,25 @@ function CosineSlider({ label, value, min, max, calibrated, onChange }: {
       <div
         ref={trackRef}
         className="slider-track-hit"
+        role="slider"
+        tabIndex={0}
+        aria-label={`${label} match threshold`}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={value}
+        aria-valuetext={value.toFixed(2)}
+        onKeyDown={(e) => {
+          const step = span / 100;
+          let next = value;
+          if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = Math.min(max, value + step);
+          else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = Math.max(min, value - step);
+          else if (e.key === 'Home') next = min;
+          else if (e.key === 'End') next = max;
+          else return;
+          e.preventDefault();
+          haptic.select();
+          onChange(snapCosine(next, min, max));
+        }}
         onPointerDown={(e) => {
           haptic.select();
           dragging.current = true;

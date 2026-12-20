@@ -7,6 +7,7 @@ import { getAttendanceByDate, getAttendanceByMonth, getStudentsForSection, loadS
 import type { SectionId } from '../data/db';
 import { toLocalDateKey, playVoice } from '../data/utils';
 import { getSection } from '../config/sections';
+import { Button, ScreenHeader } from '../components/ui';
 
 /** Port of src/screens/ExportScreen.tsx — same cards/copy, browser save/share. */
 export function ExportScreen({ onBack, section }: { onBack: () => void; section: SectionId }) {
@@ -94,12 +95,8 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
   const absentCount = Math.max(totalStudents - uniqueRecords.length, 0);
 
   return (
-    <div className="screen export--polish">
-      <div className="capture-header">
-        <button type="button" className="back-button" onClick={onBack} aria-label="Go back">←</button>
-        <span className="capture-header-title">Export Attendance</span>
-        <div className="header-spacer" />
-      </div>
+    <div className="screen export">
+      <ScreenHeader title="Export attendance" onBack={onBack} />
 
       <div className="export-scroll">
         <div className="export-card">
@@ -122,23 +119,16 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
           <div className="empty-hint">No check-ins yet today. Records appear here after students check in.</div>
         )}
 
-        <button
-          type="button"
-          className="export-press"
+        <Button
+          size="lg"
+          className="export-action"
           disabled={exporting !== null}
           onClick={() => handleExport('bluetooth')}
           aria-label="Share attendance file"
-        >
-          <div className="export-button">
-            <div className="export-icon">
-              {exporting === 'bluetooth' ? <div className="spinner" /> : <Bluetooth size={23} />}
-            </div>
-            <div className="export-copy">
-              <div className="export-title">Share file</div>
-              <div className="export-subtitle">Send via share menu (Bluetooth, Nearby Share, apps)</div>
-            </div>
-          </div>
-        </button>
+          icon={exporting === 'bluetooth' ? <span className="spinner" /> : <Bluetooth size={22} />}
+          title="Share file"
+          subtitle="Send via share menu (Bluetooth, Nearby Share, apps)"
+        />
 
         <div className="export-card">
           <div className="export-summary-title">Backup</div>
@@ -152,9 +142,10 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
             Biometrics never leave the device.
           </div>
           <div className="export-actions">
-            <button
-              type="button"
-              className={`format-option ${syncing === 'push' ? 'on' : ''}`}
+            <Button
+              variant="secondary"
+              full={false}
+              className="export-backup-btn"
               disabled={syncing !== null}
               onClick={() => { setSyncing('push'); try {
                 const bundle = syncService.buildBundle();
@@ -178,16 +169,17 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
               aria-label="Push backup file"
             >
               <Download size={17} /> Push backup
-            </button>
-            <button
-              type="button"
-              className="format-option"
+            </Button>
+            <Button
+              variant="secondary"
+              full={false}
+              className="export-backup-btn"
               disabled={syncing !== null}
               onClick={() => { pullInputRef.current?.click(); }}
               aria-label="Pull backup file"
             >
               <Upload size={17} /> Pull backup
-            </button>
+            </Button>
             <input
               ref={pullInputRef}
               type="file"
@@ -216,23 +208,17 @@ export function ExportScreen({ onBack, section }: { onBack: () => void; section:
           </div>
         </div>
 
-        <button
-          type="button"
-          className="export-press"
+        <Button
+          variant="secondary"
+          size="lg"
+          className="export-action"
           disabled={exporting !== null}
           onClick={() => handleExport('otg')}
           aria-label="Save attendance file to a folder"
-        >
-          <div className="export-button secondary">
-            <div className="export-icon">
-              {exporting === 'otg' ? <div className="spinner" /> : <HardDrive size={23} />}
-            </div>
-            <div className="export-copy">
-              <div className="export-title">Save to folder</div>
-              <div className="export-subtitle">Pick a folder. Find it over USB later.</div>
-            </div>
-          </div>
-        </button>
+          icon={exporting === 'otg' ? <span className="spinner spinner--ink" /> : <HardDrive size={22} />}
+          title="Save to folder"
+          subtitle="Pick a folder. Find it over USB later."
+        />
 
         <div className="export-card export-card--flush">
           <div className="instructions-title">How to Export</div>

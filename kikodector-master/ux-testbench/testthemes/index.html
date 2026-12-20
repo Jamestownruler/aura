@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en" data-theme="record" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AuRA Theme Testbench</title>
+<style>
+  :root { --rule: 1px; --radius-control: 6px; --radius-card: 6px; --radius-chip: 4px; }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--page-bg);
+    color: var(--text);
+    line-height: 1.45;
+    transition: background-color .2s ease, color .2s ease;
+  }
+
+  /* ---------- themes: light + dark ---------- */
+  html[data-theme="record"][data-mode="light"] {
+    color-scheme: light;
+    --page-bg:#e9edf4; --app-bg:#f6f8fb; --surface:#ffffff; --text:#101828; --muted:#475467; --line:#d5dce6;
+    --primary:#1d4ed8; --on-primary:#ffffff; --primary-pressed:#1e3a8a; --tint:#e8effd; --ring:#1d4ed8;
+    --success:#137a36; --success-tint:#e7f5ec; --late:#ad4e08; --late-tint:#fdf1e2; --danger:#b42318; --danger-tint:#fbeae8;
+    --hero-bg:#1e3a8a; --hero-fg:#ffffff; --hero-muted:rgba(255,255,255,.78); --hero-chip:rgba(255,255,255,.14); --hero-line:rgba(255,255,255,.22);
+  }
+  html[data-theme="record"][data-mode="dark"] {
+    color-scheme: dark;
+    --page-bg:#070c17; --app-bg:#0b1120; --surface:#121a2a; --text:#f8fafc; --muted:#b4c0d3; --line:#2a364a;
+    --primary:#7ca5ff; --on-primary:#0b1120; --primary-pressed:#95b6ff; --tint:#172a4d; --ring:#7ca5ff;
+    --success:#4ade80; --success-tint:rgba(74,222,128,.12); --late:#fbbf24; --late-tint:rgba(251,191,36,.12); --danger:#f87171; --danger-tint:rgba(248,113,113,.12);
+    --hero-bg:#132a5e; --hero-fg:#f8fafc; --hero-muted:rgba(248,250,252,.72); --hero-chip:rgba(255,255,255,.08); --hero-line:rgba(255,255,255,.18);
+  }
+  html[data-theme="signal"][data-mode="light"] {
+    color-scheme: light; --rule: 2px; --radius-control: 2px; --radius-card: 4px; --radius-chip: 2px;
+    --page-bg:#e9e9e4; --app-bg:#f6f6f3; --surface:#ffffff; --text:#0c0d0f; --muted:#4a4d52; --line:#d6d8dc;
+    --primary:#0c0d0f; --on-primary:#ffffff; --primary-pressed:#2a2c30; --tint:#ecedef; --ring:#0c0d0f;
+    --success:#137a36; --success-tint:#e7f5ec; --late:#b45309; --late-tint:#fdf1e2; --danger:#b42318; --danger-tint:#fbeae8;
+    --hero-bg:#0c0d0f; --hero-fg:#ffffff; --hero-muted:#b9bcc2; --hero-chip:rgba(255,255,255,.09); --hero-line:rgba(255,255,255,.26);
+  }
+  html[data-theme="signal"][data-mode="dark"] {
+    color-scheme: dark; --rule: 2px; --radius-control: 2px; --radius-card: 4px; --radius-chip: 2px;
+    --page-bg:#050506; --app-bg:#08090a; --surface:#141618; --text:#f7f7f4; --muted:#b7bbc2; --line:#30343a;
+    --primary:#f7f7f4; --on-primary:#0c0d0f; --primary-pressed:#deded9; --tint:#24272b; --ring:#f7f7f4;
+    --success:#4ade80; --success-tint:rgba(74,222,128,.12); --late:#fbbf24; --late-tint:rgba(251,191,36,.12); --danger:#f87171; --danger-tint:rgba(248,113,113,.12);
+    --hero-bg:#f7f7f4; --hero-fg:#0c0d0f; --hero-muted:#4a4d52; --hero-chip:rgba(0,0,0,.06); --hero-line:rgba(0,0,0,.22);
+  }
+  html[data-theme="cardstock"][data-mode="light"] {
+    color-scheme: light; --radius-control: 8px; --radius-card: 12px; --radius-chip: 4px;
+    --page-bg:#e8e2d4; --app-bg:#f2efe6; --surface:#fffdf8; --text:#17201e; --muted:#4b5c58; --line:#d9d4c7;
+    --primary:#0f5c57; --on-primary:#ffffff; --primary-pressed:#0b4642; --tint:#ddefec; --ring:#0f5c57;
+    --success:#137a36; --success-tint:#e7f5ec; --late:#b45309; --late-tint:#fdf1e2; --danger:#b42318; --danger-tint:#fbeae8;
+    --hero-bg:#0f5c57; --hero-fg:#fffdf8; --hero-muted:rgba(255,253,248,.76); --hero-chip:rgba(255,253,248,.13); --hero-line:rgba(255,253,248,.24);
+  }
+  html[data-theme="cardstock"][data-mode="dark"] {
+    color-scheme: dark; --radius-control: 8px; --radius-card: 12px; --radius-chip: 4px;
+    --page-bg:#0a0f0e; --app-bg:#0f1514; --surface:#17201e; --text:#f4f6f2; --muted:#b2c2bd; --line:#33433f;
+    --primary:#5fc2b7; --on-primary:#0f1514; --primary-pressed:#4aafa5; --tint:#1c3b37; --ring:#7ad1c7;
+    --success:#5fd39a; --success-tint:rgba(95,211,154,.12); --late:#fbbf24; --late-tint:rgba(251,191,36,.12); --danger:#f87171; --danger-tint:rgba(248,113,113,.12);
+    --hero-bg:#123f3b; --hero-fg:#f4f6f2; --hero-muted:rgba(244,246,242,.72); --hero-chip:rgba(255,255,255,.08); --hero-line:rgba(255,255,255,.18);
+  }
+
+  /* ---------- page shell ---------- */
+  .wrap { width: min(1220px, calc(100% - 40px)); margin: 0 auto; }
+  .site-header { position: sticky; top: 0; z-index: 20; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .site-header .wrap { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; padding: 10px 0; }
+  .site-brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+  .site-brand .mark { width: 34px; height: 34px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); border-radius: var(--radius-chip); }
+  .site-brand .mark .icon { width: 20px; height: 20px; stroke-width: 1.6; }
+  .site-tag { font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); padding: 4px 8px; border-radius: var(--radius-chip); }
+  .header-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .theme-tabs { display: flex; gap: 4px; padding: 3px; background: var(--app-bg); border: 1px solid var(--line); border-radius: var(--radius-control); }
+  .theme-tab { border: 1px solid transparent; background: transparent; color: var(--muted); padding: 8px 12px; border-radius: max(0px, calc(var(--radius-control) - 2px)); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .theme-tab:hover { color: var(--text); }
+  .theme-tab[aria-selected="true"] { background: var(--tint); border-color: var(--primary); color: var(--primary); }
+  .mode-btn { border: var(--rule) solid var(--line); background: var(--surface); color: var(--text); padding: 9px 12px; border-radius: var(--radius-control); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  .mode-btn .icon { width: 15px; height: 15px; }
+
+  .intro { padding: 38px 0 6px; }
+  .kicker { margin: 0; color: var(--primary); font-size: 11px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+  .intro h1 { max-width: 800px; margin: 10px 0 12px; font-size: clamp(32px, 5vw, 54px); line-height: 1.02; letter-spacing: -.045em; font-weight: 800; }
+  .intro .lede { max-width: 64ch; margin: 0; color: var(--muted); font-size: 16px; line-height: 1.55; }
+
+  .board { display: grid; grid-template-columns: minmax(320px, 390px) minmax(0, 1fr); gap: 28px; align-items: start; margin-top: 28px; }
+  .phone-label { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+  .phone-label span { color: var(--primary); }
+  .phone-frame { padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: calc(var(--radius-card) + 10px); box-shadow: 0 24px 60px rgba(15, 23, 42, .14); }
+  .phone { overflow: hidden; background: var(--app-bg); border: 1px solid var(--line); border-radius: var(--radius-card); }
+  .pubar { height: 28px; padding: 0 14px; display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 10px; font-weight: 800; border-bottom: 1px solid var(--line); }
+  .pubar-dots { letter-spacing: 2px; }
+
+  /* ---------- home hero ---------- */
+  .hero { background: var(--hero-bg); color: var(--hero-fg); padding: 14px 16px 18px; }
+  html[data-theme="record"] .hero { background-image: repeating-linear-gradient(180deg, transparent 0 31px, rgba(255,255,255,.055) 31px 32px); }
+  html[data-theme="signal"] .hero { border-bottom: var(--rule) solid var(--primary); }
+  .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .hero-brand { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 800; letter-spacing: -.02em; }
+  .brand-mark { width: 30px; height: 30px; display: grid; place-items: center; background: var(--hero-chip); border: 1px solid var(--hero-line); border-radius: var(--radius-chip); }
+  .brand-mark .icon { width: 18px; height: 18px; }
+  .hero-actions { display: flex; align-items: center; gap: 5px; min-width: 0; }
+  .hero-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 108px; padding: 5px 7px; border: 1px solid var(--hero-line); border-radius: var(--radius-chip); background: var(--hero-chip); color: var(--hero-fg); font: inherit; font-size: 10px; font-weight: 700; white-space: nowrap; overflow: hidden; cursor: pointer; }
+  .hero-chip .icon { width: 12px; height: 12px; flex-shrink: 0; }
+  .hero-icon { width: 30px; height: 30px; display: grid; place-items: center; color: var(--hero-fg); background: transparent; border: 1px solid var(--hero-line); border-radius: var(--radius-chip); cursor: pointer; flex-shrink: 0; }
+  .hero-icon .icon { width: 15px; height: 15px; }
+  .hero-main { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 22px; }
+  .hero-date { color: var(--hero-muted); font-size: 10px; font-weight: 600; letter-spacing: .03em; }
+  .hero-title { margin-top: 4px; font-size: 27px; font-weight: 800; line-height: 1.04; letter-spacing: -.03em; }
+  .hero-sub { margin-top: 6px; color: var(--hero-muted); font-size: 11px; }
+  .clock-box { min-width: 106px; padding: 8px 9px; border: 1px solid var(--hero-line); border-radius: var(--radius-chip); background: var(--hero-chip); }
+  .clock-top { display: flex; align-items: center; gap: 4px; color: var(--hero-muted); font-size: 8px; font-weight: 800; letter-spacing: .08em; }
+  .clock-top .icon { width: 12px; height: 12px; }
+  .clock-time { margin-top: 2px; font-size: 16px; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .clock-note { margin-top: 2px; color: var(--hero-muted); font-size: 8px; }
+  html[data-theme="signal"] .clock-time, html[data-theme="signal"] .row-id { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  html[data-theme="signal"] .hero-title, html[data-theme="signal"] .intro h1 { letter-spacing: -.05em; }
+
+  /* ---------- phone body ---------- */
+  .app-body { padding: 16px; }
+  .section-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+  .section-head h3 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
+  .section-head p { margin: 3px 0 0; color: var(--muted); font-size: 11px; }
+  .section-mark { color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius-chip); padding: 2px 6px; font-size: 10px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .roster { overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); }
+  .row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+  .row:last-child { border-bottom: 0; }
+  .row:hover { background: color-mix(in srgb, var(--tint) 55%, transparent); }
+  .row.selected { background: var(--tint); }
+  html[data-theme="record"] .row.selected { box-shadow: inset 2px 0 0 var(--primary); }
+  html[data-theme="signal"] .row.selected { box-shadow: inset 3px 0 0 var(--primary); }
+  html[data-theme="cardstock"] .row.selected { box-shadow: inset 0 0 0 1.5px var(--primary); }
+  .avatar { width: 34px; height: 34px; flex-shrink: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-chip); background: color-mix(in srgb, var(--primary) 13%, var(--surface)); color: var(--primary); font-size: 10px; font-weight: 800; }
+  .row-copy { flex: 1; min-width: 0; }
+  .row-name { font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-id { margin-top: 2px; color: var(--muted); font-size: 10px; letter-spacing: .02em; font-variant-numeric: tabular-nums; }
+  .row.logged .row-name { color: var(--muted); font-weight: 500; }
+  .row-check { color: var(--primary); display: flex; }
+  .logged-pill { display: inline-flex; align-items: center; gap: 3px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius-chip); background: var(--surface); color: var(--muted); font-size: 9px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; }
+  .logged-pill .icon { width: 11px; height: 11px; }
+  .phone-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+  .footnote { margin: 10px 0 0; color: var(--muted); text-align: center; font-size: 11px; }
+
+  /* ---------- controls ---------- */
+  .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 14px; border: var(--rule) solid transparent; border-radius: var(--radius-control); font: inherit; font-size: 14px; font-weight: 700; line-height: 1.1; cursor: pointer; transition: transform .1s ease-out, background-color .15s ease, border-color .15s ease; }
+  .btn .icon { width: 18px; height: 18px; }
+  .btn:active:not(:disabled) { transform: scale(.97); }
+  .btn:focus-visible, .theme-tab:focus-visible, .mode-btn:focus-visible, .row:focus-visible, .seg:focus-visible, .hero-icon:focus-visible, .hero-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+  .btn.primary:hover:not(:disabled) { background: var(--primary-pressed); border-color: var(--primary-pressed); }
+  .btn.secondary { background: var(--surface); color: var(--text); border-color: var(--line); }
+  .btn.secondary:hover:not(:disabled) { border-color: color-mix(in srgb, var(--text) 35%, var(--line)); }
+  .btn.quiet { background: transparent; color: var(--primary); border-color: transparent; }
+  .btn.quiet:hover:not(:disabled) { background: var(--tint); }
+  .btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .btn.full { width: 100%; }
+
+  .btn-hero { width: 100%; min-height: 60px; padding: 12px 14px; justify-content: flex-start; gap: 12px; text-align: left; }
+  .btn-ico { width: 38px; height: 38px; flex-shrink: 0; display: grid; place-items: center; border-radius: var(--radius-chip); }
+  .btn.primary .btn-ico { background: color-mix(in srgb, var(--on-primary) 14%, transparent); border: 1px solid color-mix(in srgb, var(--on-primary) 28%, transparent); color: var(--on-primary); }
+  .btn.secondary .btn-ico { background: var(--app-bg); border: 1px solid var(--line); color: var(--muted); }
+  .btn-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .btn-copy strong { font-size: 15px; font-weight: 700; }
+  .btn-copy small { color: inherit; font-size: 11px; font-weight: 500; opacity: .78; }
+  .btn.primary .btn-copy small { color: var(--on-primary); }
+  .btn.secondary .btn-copy small { color: var(--muted); opacity: 1; }
+
+  /* ---------- system column ---------- */
+  .system-col { display: grid; gap: 16px; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-card); padding: 16px; }
+  html[data-theme="signal"] .panel { border-top-width: var(--rule); }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+  .eyebrow { color: var(--muted); font-size: 10px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+  .hint { color: var(--muted); font-size: 11px; }
+  .pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 1px solid transparent; border-radius: var(--radius-chip); font-size: 10px; font-weight: 800; letter-spacing: .03em; }
+  .pill.success { background: var(--success-tint); color: var(--success); border-color: color-mix(in srgb, var(--success) 28%, transparent); }
+  .result { display: flex; align-items: center; gap: 14px; padding: 4px 0 12px; }
+  .result-stamp { width: 54px; height: 54px; flex-shrink: 0; display: grid; place-items: center; color: var(--success); background: var(--success-tint); }
+  .result-stamp .icon { width: 26px; height: 26px; stroke-width: 2.2; }
+  html[data-theme="record"] .result-stamp { border: 2px solid var(--success); border-radius: 50%; box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px color-mix(in srgb, var(--success) 45%, transparent); }
+  html[data-theme="signal"] .result-stamp { border: var(--rule) solid var(--success); border-radius: var(--radius-chip); }
+  html[data-theme="cardstock"] .result-stamp { border: 1.5px dashed var(--success); border-radius: 50%; }
+  .result h3 { margin: 0; font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+  .result p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .btn-row .btn { flex: 1 1 130px; }
+  .segmented { display: flex; gap: 4px; padding: 3px; background: var(--app-bg); border: 1px solid var(--line); border-radius: var(--radius-control); }
+  .seg { flex: 1; min-height: 38px; border: var(--rule) solid transparent; border-radius: max(0px, calc(var(--radius-control) - 2px)); background: transparent; color: var(--muted); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .seg.on { background: var(--tint); border-color: var(--primary); color: var(--primary); }
+  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
+  .chip { padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--radius-chip); background: var(--surface); color: var(--muted); font-size: 10px; font-weight: 800; }
+  .chip.on { border-color: transparent; background: var(--success-tint); color: var(--success); }
+  .chip.primary { border-color: var(--primary); background: var(--tint); color: var(--primary); }
+  .chip-spacer { flex: 1 1 auto; }
+  .chip-btn { min-height: 36px; padding: 0 12px; }
+
+  .list { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius-card); }
+  .list-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .list-row:last-child { border-bottom: 0; }
+  .list-ico { width: 34px; height: 34px; flex-shrink: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: var(--radius-chip); background: var(--app-bg); color: var(--primary); }
+  .list-ico .icon { width: 17px; height: 17px; }
+  .list-ico.danger { border-color: color-mix(in srgb, var(--danger) 25%, var(--line)); background: var(--danger-tint); color: var(--danger); }
+  .list-copy { flex: 1; min-width: 0; }
+  .list-title { font-size: 13px; font-weight: 700; }
+  .list-sub { margin-top: 2px; color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .list-meta { color: var(--muted); font-size: 10px; font-weight: 700; white-space: nowrap; }
+  .note { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--line); border-left: 3px solid var(--primary); border-radius: var(--radius-control); background: var(--tint); color: var(--text); font-size: 12px; line-height: 1.5; }
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .sw { display: inline-flex; align-items: center; gap: 6px; padding: 5px 7px; border: 1px solid var(--line); border-radius: var(--radius-chip); background: var(--app-bg); color: var(--muted); font-size: 10px; font-weight: 700; }
+  .sw i { width: 14px; height: 14px; display: inline-block; border: 1px solid rgba(0, 0, 0, .14); border-radius: 2px; }
+  .sw-bg { background: var(--app-bg); } .sw-surface { background: var(--surface); } .sw-primary { background: var(--primary); } .sw-tint { background: var(--tint); }
+  .sw-success { background: var(--success); } .sw-late { background: var(--late); } .sw-danger { background: var(--danger); }
+
+  .site-footer { margin-top: 34px; padding: 18px 0 34px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; color: var(--muted); font-size: 11px; }
+  .site-footer strong { color: var(--text); }
+
+  @media (max-width: 900px) {
+    .board { grid-template-columns: 1fr; }
+    .phone-frame { max-width: 420px; margin: 0 auto; }
+  }
+  @media (max-width: 560px) {
+    .wrap { width: min(1220px, calc(100% - 24px)); }
+    .intro { padding-top: 24px; }
+    .intro .lede { font-size: 15px; }
+    .site-header .wrap { align-items: flex-start; }
+    .theme-tabs { order: 3; width: 100%; justify-content: space-between; }
+    .theme-tab { flex: 1; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-finger" viewBox="0 0 24 24"><path d="M12 11a2 2 0 0 1 2 2c0 2.7-.7 5-1.6 6.5"/><path d="M8.5 19.5c1.2-2.2 1.8-4.4 1.8-6.5a1.7 1.7 0 0 1 3.4 0"/><path d="M5.8 16.6c1-2 1.5-4 1.5-6.6a4.7 4.7 0 0 1 9.4 0c0 2.7-.5 5.4-1.3 7.7"/><path d="M4 12.2c0-4.4 3.6-8 8-8s8 3.6 8 8c0 2.2-.2 4.2-.7 6"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.5"/><circle cx="8.5" cy="17" r="2.5"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4 8.5 8.5 0 1 0 20 14.5z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-switch" viewBox="0 0 24 24"><path d="M7 7h11l-3-3M17 17H6l3 3"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 19h16"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="m11 12 8-8 2 2-2 2 2 2-2 2-2-2-2 2"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/></symbol>
+  <symbol id="i-alarm" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 1M5 4l2 2M19 4l-2 2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></symbol>
+</svg>
+
+<header class="site-header">
+  <div class="wrap">
+    <div class="site-brand">
+      <span class="mark"><svg class="icon"><use href="#i-finger"/></svg></span>
+      AuRA <span class="site-tag">Theme testbench</span>
+    </div>
+    <div class="header-tools">
+      <div class="theme-tabs" role="tablist" aria-label="Theme direction">
+        <button class="theme-tab" type="button" role="tab" data-theme-btn="record" aria-selected="true">Class Record</button>
+        <button class="theme-tab" type="button" role="tab" data-theme-btn="signal" aria-selected="false">Signal</button>
+        <button class="theme-tab" type="button" role="tab" data-theme-btn="cardstock" aria-selected="false">Cardstock</button>
+      </div>
+      <button class="mode-btn" type="button" id="modeBtn" aria-pressed="false">
+        <svg class="icon" id="modeIcon"><use href="#i-moon"/></svg><span id="modeLabel">Dark mode</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="intro">
+    <p class="kicker" id="themeKicker">Theme 01 · Class Record</p>
+    <h1 id="themeHeadline">Attendance that reads like a record, not an app.</h1>
+    <p class="lede" id="themeLede">Blue-black ink on cool paper, ruled roster lists, and one solid primary action. Trust first, closest to the current AuRA indigo.</p>
+  </section>
+
+  <section class="board" aria-label="Live theme preview">
+    <div>
+      <div class="phone-label">Learner kiosk <span id="previewClass">10-Betelgeuse</span></div>
+      <div class="phone-frame">
+        <div class="phone">
+          <div class="pubar"><span>9:00</span><span class="pubar-dots">•••</span></div>
+          <div class="hero">
+            <div class="hero-top">
+              <div class="hero-brand">
+                <span class="brand-mark"><svg class="icon"><use href="#i-finger"/></svg></span>
+                AuRA
+              </div>
+              <div class="hero-actions">
+                <button class="hero-chip" type="button" aria-label="Switch class">10-Betelgeuse <svg class="icon"><use href="#i-switch"/></svg></button>
+                <button class="hero-icon" type="button" aria-label="Toggle theme"><svg class="icon"><use href="#i-moon"/></svg></button>
+                <button class="hero-icon" type="button" aria-label="Settings"><svg class="icon"><use href="#i-settings"/></svg></button>
+              </div>
+            </div>
+            <div class="hero-main">
+              <div>
+                <div class="hero-date">Wednesday, June 17</div>
+                <div class="hero-title">Take attendance.</div>
+                <div class="hero-sub">Attendance closes at 9:00 AM.</div>
+              </div>
+              <div class="clock-box">
+                <div class="clock-top"><svg class="icon"><use href="#i-clock"/></svg><span>CLOCK</span></div>
+                <div class="clock-time">8:42 AM</div>
+                <div class="clock-note">Late after: 9:00 AM</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="app-body">
+            <div class="section-head">
+              <div><h3>Find your name</h3><p>3 learners, 1 checked in</p></div>
+              <span class="section-mark">01</span>
+            </div>
+            <div class="roster" role="list" aria-label="Class roster example">
+              <button class="row selected" type="button" role="listitem">
+                <span class="avatar">AS</span>
+                <span class="row-copy"><span class="row-name">A. Santos</span><span class="row-id" style="display:block">LRN 1000 0000 0001</span></span>
+                <svg class="icon row-check"><use href="#i-check"/></svg>
+              </button>
+              <button class="row logged" type="button" role="listitem">
+                <span class="avatar">MR</span>
+                <span class="row-copy"><span class="row-name">M. Reyes</span><span class="row-id" style="display:block">LRN 1000 0000 0002</span></span>
+                <span class="logged-pill"><svg class="icon"><use href="#i-check"/></svg>Logged</span>
+              </button>
+              <button class="row" type="button" role="listitem">
+                <span class="avatar">JC</span>
+                <span class="row-copy"><span class="row-name">J. Cruz</span><span class="row-id" style="display:block">LRN 1000 0000 0003</span></span>
+              </button>
+            </div>
+            <div class="phone-actions">
+              <button class="btn primary btn-hero" type="button">
+                <span class="btn-ico"><svg class="icon"><use href="#i-finger"/></svg></span>
+                <span class="btn-copy"><strong>Select biometric</strong><small>Check in with face or palm</small></span>
+              </button>
+              <button class="btn secondary btn-hero" type="button">
+                <span class="btn-ico"><svg class="icon"><use href="#i-download"/></svg></span>
+                <span class="btn-copy"><strong>Export attendance</strong><small>Save the attendance file (SF2)</small></span>
+              </button>
+            </div>
+            <p class="footnote">Find your name above, then continue.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="system-col">
+      <section class="panel">
+        <div class="panel-head"><span class="eyebrow">Result state</span><span class="pill success"><svg class="icon" style="width:11px;height:11px"><use href="#i-check"/></svg>Checked in on time</span></div>
+        <div class="result">
+          <div class="result-stamp"><svg class="icon"><use href="#i-check"/></svg></div>
+          <div><h3>You're checked in.</h3><p>A. Santos · Face check confirmed</p></div>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" type="button">Done (6s)</button>
+          <button class="btn secondary" type="button">Back to home</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><span class="eyebrow">Controls</span><span class="hint">One hierarchy: primary, secondary, quiet, danger</span></div>
+        <div class="segmented" role="group" aria-label="SF2 export format">
+          <button class="seg on" type="button" aria-pressed="true">Monthly (official)</button>
+          <button class="seg" type="button" aria-pressed="false">Daily (demo)</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn primary" type="button">Continue</button>
+          <button class="btn secondary" type="button">Back</button>
+        </div>
+        <div class="btn-row">
+          <button class="btn quiet" type="button">Quiet action</button>
+          <button class="btn danger" type="button">Erase data</button>
+          <button class="btn primary" type="button" disabled>Continue</button>
+        </div>
+        <div class="chips">
+          <span class="chip on">Face ✓</span>
+          <span class="chip">Palm</span>
+          <span class="chip">QR</span>
+          <span class="chip primary">Selected</span>
+          <span class="chip-spacer"></span>
+          <button class="btn secondary chip-btn" type="button">Small secondary</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><span class="eyebrow">Teacher settings</span><span class="hint">Same list, same rhythm</span></div>
+        <div class="list">
+          <div class="list-row">
+            <span class="list-ico"><svg class="icon"><use href="#i-key"/></svg></span>
+            <div class="list-copy"><div class="list-title">Change PIN</div><div class="list-sub">Enter the current PIN, then choose a new one</div></div>
+          </div>
+          <div class="list-row">
+            <span class="list-ico"><svg class="icon"><use href="#i-phone"/></svg></span>
+            <div class="list-copy"><div class="list-title">Phone check-in</div><div class="list-sub">Set up a student's phone as a second way in</div></div>
+            <span class="list-meta">QR</span>
+          </div>
+          <div class="list-row">
+            <span class="list-ico"><svg class="icon"><use href="#i-alarm"/></svg></span>
+            <div class="list-copy"><div class="list-title">Auto-clear date</div><div class="list-sub">No date set. Device data is kept until cleared</div></div>
+          </div>
+          <div class="list-row">
+            <span class="list-ico danger"><svg class="icon"><use href="#i-trash"/></svg></span>
+            <div class="list-copy"><div class="list-title">Delete ALL data</div><div class="list-sub">Erase every enrollment and attendance record</div></div>
+          </div>
+        </div>
+        <div class="note" id="themeNote">Signature: ruled lists with a 2px ink margin on the live row, and a stamped result circle instead of sparkle decoration. Color is reserved for success, late, and danger.</div>
+        <div class="swatches" aria-label="Theme palette">
+          <span class="sw"><i class="sw-bg"></i>paper</span>
+          <span class="sw"><i class="sw-surface"></i>surface</span>
+          <span class="sw"><i class="sw-primary"></i>primary</span>
+          <span class="sw"><i class="sw-tint"></i>tint</span>
+          <span class="sw"><i class="sw-success"></i>success</span>
+          <span class="sw"><i class="sw-late"></i>late</span>
+          <span class="sw"><i class="sw-danger"></i>danger</span>
+        </div>
+      </section>
+    </div>
+  </section>
+
+  <footer class="site-footer">
+    <span><strong>Same behavior, three identities.</strong> Every theme uses 1 accent, 1 loud action per screen, hairline surfaces at rest, and 44px minimum targets.</span>
+    <span>Self-contained page · no build step</span>
+  </footer>
+</main>
+
+<script>
+  const themes = {
+    record: {
+      kicker: 'Theme 01 · Class Record',
+      headline: 'Attendance that reads like a record, not an app.',
+      lede: 'Blue-black ink on cool paper, ruled roster lists, and one solid primary action. Trust first, closest to the current AuRA indigo.',
+      note: 'Signature: ruled lists with a 2px ink margin on the live row, and a stamped result circle instead of sparkle decoration. Color is reserved for success, late, and danger.'
+    },
+    signal: {
+      kicker: 'Theme 02 · Signal',
+      headline: 'High-contrast wayfinding for a bright classroom.',
+      lede: 'Black ink on white, squared geometry, and semantic color only where it carries state. In dark mode the primary action inverts cleanly.',
+      note: 'Signature: 2px structural rules, solid black forward buttons, and tabular monospace for the clock, LRNs, and scores.'
+    },
+    cardstock: {
+      kicker: 'Theme 03 · Cardstock',
+      headline: 'Warm paper and deep teal, like a school ID card.',
+      lede: 'A softer, more human identity grounded in report cards and attendance slips, with 8px controls and 12px cards.',
+      note: 'Signature: school-ID roster rows with mono LRNs, deep teal ink, and a stamp-like result mark. Cool paper keeps contrast crisp.'
+    }
+  };
+  const html = document.documentElement;
+  const tabs = [...document.querySelectorAll('[data-theme-btn]')];
+  const modeBtn = document.getElementById('modeBtn');
+  const modeLabel = document.getElementById('modeLabel');
+  const modeIcon = document.getElementById('modeIcon');
+
+  function applyTheme(name) {
+    if (!themes[name]) return;
+    html.dataset.theme = name;
+    tabs.forEach((tab) => tab.setAttribute('aria-selected', String(tab.dataset.themeBtn === name)));
+    document.getElementById('themeKicker').textContent = themes[name].kicker;
+    document.getElementById('themeHeadline').textContent = themes[name].headline;
+    document.getElementById('themeLede').textContent = themes[name].lede;
+    document.getElementById('themeNote').textContent = themes[name].note;
+    document.title = `AuRA Theme Testbench — ${name.charAt(0).toUpperCase() + name.slice(1)}`;
+    syncHash();
+  }
+
+  function syncHash() {
+    try { history.replaceState(null, '', `#${html.dataset.theme}/${html.dataset.mode}`); } catch (_) {}
+  }
+
+  function applyMode(mode) {
+    html.dataset.mode = mode;
+    const dark = mode === 'dark';
+    modeBtn.setAttribute('aria-pressed', String(dark));
+    modeLabel.textContent = dark ? 'Light mode' : 'Dark mode';
+    modeIcon.querySelector('use').setAttribute('href', dark ? '#i-sun' : '#i-moon');
+    syncHash();
+  }
+
+  tabs.forEach((tab) => tab.addEventListener('click', () => applyTheme(tab.dataset.themeBtn)));
+  modeBtn.addEventListener('click', () => applyMode(html.dataset.mode === 'dark' ? 'light' : 'dark'));
+
+  const [initialTheme, initialMode] = location.hash.replace('#', '').split('/');
+  if (initialMode === 'dark' || initialMode === 'light') applyMode(initialMode);
+  if (themes[initialTheme]) applyTheme(initialTheme);
+</script>
+</body>
+</html>

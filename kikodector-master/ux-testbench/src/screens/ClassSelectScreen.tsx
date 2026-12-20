@@ -1,6 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileSpreadsheet, Plus } from 'lucide-react';
-import { BackButton, Brand, Glass, Tactile } from '../components/atoms';
+import { Brand, Tactile } from '../components/atoms';
+import { Button, Card, ScreenHeader, SegmentedControl, TextField } from '../components/ui';
 import { PinGateScreen } from '../components/PinGate';
 import { EnrollmentSessionScreen } from './EnrollmentSessionScreen';
 import { allClasses, getSection, periodLabel, suggestedPeriod } from '../config/sections';
@@ -18,8 +19,7 @@ export type ClassCardVariant = 'resting' | 'suggested' | 'selected';
  * Check-in path: pick a class, Continue. Setup path: PIN, import a
  * DepEd E-Class Record, name/batch review, guided enrollment session.
  * No entrance stagger. Motion on this screen: press only.
- * Structure polish (`.class-select--polish`): batch marks are geometric
- * primitives, not stock icons. Palette stays the original Aurora system.
+ * Class Record: batch marks are geometric primitives, not stock icons.
  */
 export function ClassSelectScreen({
   initialSelection, now, onContinue,
@@ -75,11 +75,11 @@ export function ClassSelectScreen({
   }
 
   return (
-    <div className="screen class-select--polish" style={{ padding: 0 }}>
+    <div className="screen class-select" style={{ padding: 0 }}>
       <div className="select-scroll">
         <div className="select-inner">
           <div className="select-brand">
-            <Brand />
+            <Brand scheme="light" />
           </div>
           <div className="headline">Which class is checking in</div>
           <div className="subhead">
@@ -123,15 +123,14 @@ export function ClassSelectScreen({
         <div className="selection-note" aria-live="polite">
           {activeClass ? `${activeClass.name} selected.` : 'Pick a class to continue.'}
         </div>
-        <Tactile
-          variant="primary"
+        <Button
+          size="lg"
           disabled={!selected}
-          className="continue-press"
-          ariaLabel="Continue to attendance"
+          aria-label="Continue to attendance"
           onClick={() => { if (selected) { haptic.success(); onContinue(selected); } }}
         >
-          <div className="continue-button">Continue</div>
-        </Tactile>
+          Continue
+        </Button>
       </div>
     </div>
   );
@@ -272,7 +271,7 @@ function NewClassFlow({ onBack, onStart }: {
   const existingClass = name.trim() ? findClassByName(name) : undefined;
 
   return (
-    <div className="screen setup--polish">
+    <div className="screen setup">
       <input
         ref={fileInputRef}
         type="file"
@@ -285,11 +284,10 @@ function NewClassFlow({ onBack, onStart }: {
         }}
       />
 
-      <div className="capture-header">
-        <BackButton onClick={() => { if (step === 'review') { setStep('import'); } else { onBack(); } }} />
-        <span className="capture-header-title">Enroll new class</span>
-        <div className="header-spacer" />
-      </div>
+      <ScreenHeader
+        title="Enroll new class"
+        onBack={() => { if (step === 'review') { setStep('import'); } else { onBack(); } }}
+      />
 
       {step === 'import' ? (
         <div className="setup-scroll">
@@ -316,9 +314,12 @@ function NewClassFlow({ onBack, onStart }: {
 
           {error && <div className="import-error">{error}</div>}
 
-          <button type="button" className="link-press" onClick={() => { haptic.select(); setFileName(''); setMeta(null); setStudents([]); setWarnings([]); setName(''); setStep('review'); }}>
+          <Button
+            variant="quiet"
+            onClick={() => { haptic.select(); setFileName(''); setMeta(null); setStudents([]); setWarnings([]); setName(''); setStep('review'); }}
+          >
             Start with an empty class
-          </button>
+          </Button>
         </div>
       ) : (
         <div className="setup-scroll">
@@ -326,11 +327,10 @@ function NewClassFlow({ onBack, onStart }: {
             <div className="headline">Name this class.</div>
           </div>
 
-          <Glass className="review-card">
-            <label className="date-label" htmlFor="new-class-name">Class name</label>
-            <input
+          <Card className="review-card">
+            <TextField
               id="new-class-name"
-              className="text-input"
+              label="Class name"
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder={meta?.gradeSection ?? 'e.g. 10-Rizal'}
@@ -359,22 +359,20 @@ function NewClassFlow({ onBack, onStart }: {
             )}
 
             <div className="date-label date-label--spaced">Batch</div>
-            <div className="format-row">
-              <button type="button" className={`format-option ${period === 'am' ? 'on' : ''}`}
-                onClick={() => { haptic.select(); setPeriod('am'); }} aria-pressed={period === 'am'}>
-                AM, regular schedule
-              </button>
-              <button type="button" className={`format-option ${period === 'pm' ? 'on' : ''}`}
-                onClick={() => { haptic.select(); setPeriod('pm'); }} aria-pressed={period === 'pm'}>
-                PM, testing schedule
-              </button>
-            </div>
-          </Glass>
+            <SegmentedControl
+              ariaLabel="Class batch"
+              value={period}
+              onChange={setPeriod}
+              options={[
+                { value: 'am', label: 'AM, regular schedule' },
+                { value: 'pm', label: 'PM, testing schedule' },
+              ]}
+            />
+          </Card>
 
-          <button type="button" className="big-button" disabled={busy} onClick={commit}
-            aria-label="Create class and start enrolling">
+          <Button size="lg" disabled={busy} onClick={commit} aria-label="Create class and start enrolling">
             {existingClass ? `Merge and enroll in ${existingClass.name}` : 'Create class and start enrolling'}
-          </button>
+          </Button>
         </div>
       )}
     </div>

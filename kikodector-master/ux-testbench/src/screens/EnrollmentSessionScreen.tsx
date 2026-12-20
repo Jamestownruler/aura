@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CircleDot, FileSpreadsheet, Hand, Lock, ScanFace, Search, UserPlus } from 'lucide-react';
-import { Avatar, BackButton, Glass, Tactile } from '../components/atoms';
+import { Avatar } from '../components/atoms';
 import type { Student } from '../components/atoms';
+import { Button, Chip, Dialog, IconButton, ListRow, ListStack, ScreenHeader, SegmentedControl, StatusPill, TextField } from '../components/ui';
 import { getSection } from '../config/sections';
 import { useAlert } from '../components/Alert';
 import { getAllStudents, getClass, getStudentsForSection, upsertStudent } from '../data/db';
@@ -207,13 +208,17 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
         }}
       />
 
-      <div className="session-header">
-        <BackButton onClick={onExit} />
-        <span className="session-title">Enroll {sectionConfig.name}</span>
-        <button type="button" className="lock-button" onClick={() => { haptic.select(); onLock(); }} aria-label="Lock enrollment session">
-          <Lock size={17} />
-        </button>
-      </div>
+      <ScreenHeader
+        title={`Enroll ${sectionConfig.name}`}
+        onBack={onExit}
+        right={
+          <IconButton
+            icon={<Lock size={17} />}
+            label="Lock enrollment session"
+            onClick={onLock}
+          />
+        }
+      />
 
       <div className="session-scroll">
         <div className="progress-card">
@@ -227,107 +232,95 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
           )}
         </div>
 
-        <Tactile className="import-card" disabled={importBusy} onClick={pickAndParse}
-          ariaLabel="Import roster from a DepEd E-Class Record file">
-          <div className="import-icon"><FileSpreadsheet size={19} /></div>
-          <div className="import-copy">
-            <div className="import-title">{importBusy ? 'Reading file…' : 'Import roster'}</div>
-            <div className="import-subtitle">From a DepEd E-Class Record (.xlsx)</div>
-          </div>
-        </Tactile>
+        <Button
+          variant="secondary"
+          className="import-action"
+          icon={<FileSpreadsheet size={19} />}
+          title={importBusy ? 'Reading file…' : 'Import roster'}
+          subtitle="From a DepEd E-Class Record (.xlsx)"
+          disabled={importBusy}
+          onClick={pickAndParse}
+          aria-label="Import roster from a DepEd E-Class Record file"
+        />
 
-        <Tactile
-          className="import-card"
-          onClick={() => { haptic.select(); setAddOpen(true); }}
-          ariaLabel="Add a learner manually">
-          <div className="import-icon"><UserPlus size={19} /></div>
-          <div className="import-copy">
-            <div className="import-title">Add learner</div>
-            <div className="import-subtitle">For stragglers the ECR missed</div>
-          </div>
-        </Tactile>
+        <Button
+          variant="secondary"
+          className="import-action"
+          icon={<UserPlus size={19} />}
+          title="Add learner"
+          subtitle="For stragglers the ECR missed"
+          onClick={() => setAddOpen(true)}
+          aria-label="Add a learner manually"
+        />
 
         {loaded && nextStudent && (
-          <div>
-            <Tactile
-              className="next-card"
-              onClick={() => { haptic.select(); setCaptureFor(nextStudent.id); }}
+          <ListStack className="next-stack">
+            <ListRow
+              leading={<Avatar student={nextStudent} small />}
+              title={nextStudent.name}
+              subtitle={
+                `Next up · ${!nextStudent.hasFace && !nextStudent.hasPalm
+                  ? 'needs face and palm'
+                  : nextStudent.hasFace
+                    ? 'needs palm'
+                    : 'needs face'}`
+              }
+              trailing={<CircleDot size={20} color="var(--primary)" />}
+              selected
               ariaLabel={`Enroll next: ${nextStudent.name}`}
-            >
-              <Avatar student={nextStudent} small />
-              <div className="next-copy">
-                <div className="next-label">Next student</div>
-                <div className="next-name">{nextStudent.name}</div>
-                <div className="next-state">
-                  {!nextStudent.hasFace && !nextStudent.hasPalm
-                    ? 'Needs face and palm'
-                    : nextStudent.hasFace
-                      ? 'Needs palm'
-                      : 'Needs face'}
-                </div>
-              </div>
-              <div className="next-arrow"><CircleDot size={20} /></div>
-            </Tactile>
-          </div>
+              onClick={() => setCaptureFor(nextStudent.id)}
+            />
+          </ListStack>
         )}
 
         {students.length > 20 && (
-          <div className="search-wrap">
-            <Search size={16} color="var(--text-secondary)" />
-            <input
-              className="search-input"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Find a student"
-            />
-          </div>
+          <TextField
+            className="search-field"
+            aria-label="Find a student"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Find a student"
+          />
         )}
 
-        <Glass className={`list-glass ${loaded && filtered.length === 0 ? 'list-glass--empty' : ''}`}>
+        <ListStack className={`enroll-list ${loaded && filtered.length === 0 ? 'enroll-list--empty' : ''}`}>
           <div className="list-scroll">
-            <div className="roster-content">
-              {loaded && filtered.length === 0 && (
-                <div className="empty-state">
-                  <div className="empty-text">
-                    {students.length === 0
-                      ? 'No students in this class yet. Import the roster first.'
-                      : 'No student matches that search.'}
-                  </div>
+            {loaded && filtered.length === 0 && (
+              <div className="empty-state">
+                <div className="empty-text">
+                  {students.length === 0
+                    ? 'No students in this class yet. Import the roster first.'
+                    : 'No student matches that search.'}
                 </div>
-              )}
-              {filtered.map((student) => {
-                const done = student.hasFace && student.hasPalm;
-                const partial = student.hasFace || student.hasPalm;
-                return (
-                  <Tactile
-                    key={student.id}
-                    onClick={() => { haptic.select(); setCaptureFor(student.id); }}
-                    className={`student-row enroll-row ${done ? 'enroll-done' : partial ? 'enroll-partial' : 'enroll-none'}`}
-                    ariaLabel={`Enroll ${student.name}${done ? ', complete' : partial ? ', partial' : ''}`}
-                  >
-                    <div className="row-inner">
-                      <Avatar student={student} small />
-                      <div className="student-copy">
-                        <div className={`student-name ${done ? 'logged' : ''}`}>{student.name}</div>
-                        <div className="student-id">LRN {student.id}</div>
-                      </div>
-                      {done ? (
-                        <div className="logged-pill">
-                          <Check size={13} strokeWidth={3} /> Enrolled
-                        </div>
-                      ) : (
-                        <div className="state-chips">
-                          <StateChip icon="face" on={Boolean(student.hasFace)} label="Face" />
-                          <StateChip icon="palm" on={Boolean(student.hasPalm)} label="Palm" />
-                        </div>
-                      )}
-                    </div>
-                  </Tactile>
-                );
-              })}
-            </div>
+              </div>
+            )}
+            {filtered.map((student) => {
+              const done = student.hasFace && student.hasPalm;
+              const partial = student.hasFace || student.hasPalm;
+              return (
+                <ListRow
+                  key={student.id}
+                  leading={<Avatar student={student} small />}
+                  title={student.name}
+                  subtitle={<>LRN <span className="mono">{student.id}</span></>}
+                  trailing={
+                    done ? (
+                      <StatusPill tone="success"><Check size={11} strokeWidth={3} /> Enrolled</StatusPill>
+                    ) : (
+                      <span className="state-chips">
+                        <StateChip icon="face" on={Boolean(student.hasFace)} label="Face" />
+                        <StateChip icon="palm" on={Boolean(student.hasPalm)} label="Palm" />
+                      </span>
+                    )
+                  }
+                  logged={done}
+                  ariaLabel={`Enroll ${student.name}${done ? ', complete' : partial ? ', partial' : ''}`}
+                  onClick={() => setCaptureFor(student.id)}
+                />
+              );
+            })}
           </div>
-        </Glass>
+        </ListStack>
       </div>
 
       {importPreview !== null && (
@@ -343,22 +336,21 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
 
       {addOpen && (
         <div className="overlay">
-          <div className="overlay-card">
+          <Dialog ariaLabel="Add learner">
             <div className="overlay-title">Add learner</div>
-            <div className="overlay-kicker">Manual entry</div>
 
-            <div className="field-label" style={{ marginTop: 12 }}>Full name</div>
-            <input
-              className="text-input"
+            <TextField
+              className="overlay-field"
+              label="Full name"
               value={addName}
               onChange={(e) => setAddName(e.target.value)}
               placeholder="Surname, First Name M."
               autoFocus
             />
 
-            <div className="field-label" style={{ marginTop: 12 }}>LRN (optional)</div>
-            <input
-              className="text-input"
+            <TextField
+              className="overlay-field"
+              label="LRN (optional)"
               value={addLrn}
               onChange={(e) => setAddLrn(e.target.value)}
               placeholder="12 digits. Leave empty to auto-generate"
@@ -366,39 +358,30 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
               maxLength={12}
             />
 
-            <div className="field-label" style={{ marginTop: 12 }}>Gender</div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              {[['M', 'Male'], ['F', 'Female']].map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={`format-option ${addGender === value ? 'on' : ''}`}
-                  onClick={() => { haptic.select(); setAddGender(value as 'M' | 'F'); }}
-                  aria-pressed={addGender === value}
-                >
-                  {label}
-                </button>
-              ))}
+            <div className="overlay-field">
+              <span className="field__label">Gender</span>
+              <SegmentedControl
+                ariaLabel="Gender"
+                value={addGender}
+                onChange={setAddGender}
+                options={[
+                  { value: 'M', label: 'Male' },
+                  { value: 'F', label: 'Female' },
+                ]}
+              />
             </div>
 
-            <button
-              type="button"
-              className="capture-stage-btn"
-              disabled={!addName.trim()}
-              onClick={commitAdd}
-              aria-label="Add learner to this class"
-            >
+            <Button disabled={!addName.trim()} onClick={commitAdd} aria-label="Add learner to this class">
               Add to class
-            </button>
-            <button
-              type="button"
-              className="capture-secondary"
+            </Button>
+            <Button
+              variant="quiet"
               onClick={() => { setAddOpen(false); setAddName(''); setAddLrn(''); }}
               aria-label="Cancel adding learner"
             >
               Cancel
-            </button>
-          </div>
+            </Button>
+          </Dialog>
         </div>
       )}
 
@@ -420,10 +403,10 @@ export function EnrollmentSessionScreen({ section, onLock, onExit }: {
 function StateChip({ icon, on, label }: { icon: 'face' | 'palm'; on: boolean; label: string }) {
   const Icon = icon === 'face' ? ScanFace : Hand;
   return (
-    <div className={`chip ${on ? 'on' : 'off'}`}>
-      <Icon size={13} className={`chip-icon ${on ? 'on' : ''}`} strokeWidth={2.4} />
-      <span className={`chip-text ${on ? 'on' : ''}`}>{label}</span>
-    </div>
+    <Chip selected={on} className={on ? 'chip--done' : ''}>
+      <Icon size={13} strokeWidth={2.4} />
+      {label}
+    </Chip>
   );
 }
 
@@ -476,7 +459,7 @@ function EnrollmentCaptureOverlay({ section, student, onDone }: {
 
   return (
     <div className="overlay">
-      <div className="overlay-card">
+      <Dialog ariaLabel={`Enroll ${student.name}`}>
         <div className="overlay-title">{student.name}</div>
         <div className="overlay-kicker">{stage === 'face' ? '1 · Face' : '2 · Palm'}</div>
 
@@ -496,19 +479,17 @@ function EnrollmentCaptureOverlay({ section, student, onDone }: {
 
         {message && <div className="capture-body">{message}</div>}
 
-        <button
-          type="button"
-          className="capture-stage-btn"
+        <Button
           disabled={busy || stage === 'done'}
           onClick={capture}
           aria-label={stage === 'face' ? 'Capture face' : 'Capture palm'}
         >
           {busy ? 'Working…' : stage === 'face' ? 'Capture face' : 'Capture palm'}
-        </button>
-        <button type="button" className="capture-secondary" onClick={onDone} aria-label="Back to enrollment list">
+        </Button>
+        <Button variant="quiet" onClick={onDone} aria-label="Back to enrollment list">
           Back to list
-        </button>
-      </div>
+        </Button>
+      </Dialog>
     </div>
   );
 }
@@ -536,7 +517,7 @@ function ImportPreviewOverlay({ preview, section, sectionName, busy, onCommit, o
 
   return (
     <div className="overlay">
-      <div className="overlay-card wide">
+      <Dialog ariaLabel="Roster import preview" className="dialog--wide">
         <div className="overlay-title">{preview.fileName}</div>
         <div className="overlay-kicker">E-Class Record</div>
 
@@ -575,11 +556,11 @@ function ImportPreviewOverlay({ preview, section, sectionName, busy, onCommit, o
               return (
                 <div key={student.lrn} className="preview-row">
                   <span className="preview-name">{student.name}</span>
-                  <span className="preview-chip">{student.gender}</span>
+                  <StatusPill tone="neutral">{student.gender}</StatusPill>
                   {existing && (
-                    <span className={`preview-chip ${adoptedHere ? 'on' : 'move'}`}>
+                    <StatusPill tone={adoptedHere ? 'success' : 'late'}>
                       {adoptedHere ? 'Enrolled' : `From ${otherClass?.name ?? 'another class'}`}
-                    </span>
+                    </StatusPill>
                   )}
                 </div>
               );
@@ -593,19 +574,17 @@ function ImportPreviewOverlay({ preview, section, sectionName, busy, onCommit, o
           </div>
         )}
 
-        <button
-          type="button"
-          className="capture-stage-btn"
+        <Button
           disabled={preview.students.length === 0 || busy}
           onClick={onCommit}
           aria-label={`Import ${preview.students.length} students into ${sectionName}`}
         >
           {busy ? 'Importing…' : `Import ${preview.students.length || ''} into ${sectionName}`}
-        </button>
-        <button type="button" className="capture-secondary" onClick={onCancel} disabled={busy} aria-label="Cancel import">
+        </Button>
+        <Button variant="quiet" onClick={onCancel} disabled={busy} aria-label="Cancel import">
           Cancel
-        </button>
-      </div>
+        </Button>
+      </Dialog>
     </div>
   );
 }

@@ -20,6 +20,7 @@ import {
 } from './data/db';
 import type { SectionId } from './data/db';
 import { ThemeProvider, useThemeMode } from './theme/ThemeContext';
+import { KitGalleryScreen } from './screens/KitGalleryScreen';
 import { BIOMETRIC_THRESHOLDS, snapCosine } from './theme/tokens';
 import type { CheckInMethod, Mode, RidgeFusionMode } from './theme/tokens';
 import type { CheckIn, RecognitionResult, Student } from './components/atoms';
@@ -31,12 +32,14 @@ type Screen =
   // The phone factor: the check-in half, and the teacher's one-time setup.
   | 'qr' | 'qr-enroll';
 
-/** AppShell — 1:1 port of src/app/index.tsx's state machine and effects. */
+/** AppShell - 1:1 port of src/app/index.tsx's state machine and effects. */
 export default function App() {
+  // Bench-only component gallery: ?kit=1. Not part of the kiosk flow.
+  const kitMode = new URLSearchParams(window.location.search).has('kit');
   return (
     <ThemeProvider>
       <AlertProvider>
-        <AppShell />
+        {kitMode ? <KitGalleryScreen /> : <AppShell />}
       </AlertProvider>
     </ThemeProvider>
   );

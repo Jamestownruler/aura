@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Avatar, BackButton } from '../components/atoms';
+import { SwitchCamera } from 'lucide-react';
+import { Avatar } from '../components/atoms';
 import type { Biometric, RecognitionResult, Student } from '../components/atoms';
 import { useTrackingSim, useWebCamera } from '../hooks/useWebCamera';
 import { loadScanOutcome, produceFaceScan, producePalmScan, saveScanOutcome } from '../sim/recognition';
 import { haptic, playVoice } from '../data/utils';
 import { BIOMETRIC_THRESHOLDS } from '../theme/tokens';
 import type { RidgeFusionMode } from '../theme/tokens';
+import { Button, IconButton, ScreenHeader } from '../components/ui';
 
 /**
  * Port of src/screens/CaptureScreen.tsx — real camera (getUserMedia), the
@@ -34,7 +36,6 @@ export function CaptureScreen({
   ridgeView = false,
   onBack, onLog, onError,
 }: CaptureScreenProps) {
-  const button = late ? 'var(--danger)' : 'var(--success)';
   const title = biometric === 'face' ? 'Face attendance' : 'Palm attendance';
 
   const [isCapturing, setIsCapturing] = useState(false);
@@ -202,19 +203,13 @@ export function CaptureScreen({
   if (permission === 'denied' || permission === 'unavailable') {
     return (
       <div className="screen">
-        <div className="capture-header">
-          <BackButton onClick={onBack} />
-          <span className="capture-header-title">{title}</span>
-          <div className="header-spacer" />
-        </div>
+        <ScreenHeader title={title} onBack={onBack} />
         <div className="permission-container">
           <div className="permission-text">
             {permission === 'denied' ? 'Camera permission required' : 'Camera not available'}
           </div>
           {permission === 'denied' && (
-            <button type="button" className="permission-button" onClick={() => window.location.reload()}>
-              Grant Permission
-            </button>
+            <Button onClick={() => window.location.reload()}>Grant permission</Button>
           )}
           <div className="permission-text">If this stays here, allow Camera in the browser's site settings.</div>
         </div>
@@ -224,20 +219,18 @@ export function CaptureScreen({
 
   return (
     <div className="screen">
-      <div className="capture-header">
-        <BackButton onClick={onBack} disabled={isCapturing || isProcessing} />
-        <span className="capture-header-title">{title}</span>
-        <div className="header-spacer">
-          <button
-            type="button"
-            className="camera-flip"
+      <ScreenHeader
+        title={title}
+        onBack={onBack}
+        backDisabled={isCapturing || isProcessing}
+        right={
+          <IconButton
+            icon={<SwitchCamera size={20} />}
+            label={`Switch to ${facing === 'front' ? 'back' : 'front'} camera`}
             onClick={() => { setFacing((f) => (f === 'front' ? 'back' : 'front')); saveScanOutcome(outcomeRef.current); }}
-            aria-label={`Switch to ${facing === 'front' ? 'back' : 'front'} camera`}
-          >
-            {facing === 'front' ? 'Back' : 'Front'}
-          </button>
-        </div>
-      </div>
+          />
+        }
+      />
 
       <div className="capture-intro">
         <div style={{ display: 'flex', justifyContent: 'center' }}>
@@ -286,16 +279,15 @@ export function CaptureScreen({
       {showManualCapture || busy ? (
         <>
           <div className="auto-hint">Auto-capture is taking a while. Try manual, or find better light.</div>
-          <button
-            type="button"
+          <Button
+            size="lg"
             className="capture-cta"
-            style={{ background: button, opacity: busy ? 0.5 : 1 }}
             disabled={busy}
             onClick={handleCapture}
             aria-label="Capture manually"
           >
             {isProcessing ? 'Processing...' : isCapturing ? 'Capturing...' : late ? 'Capture (late)' : 'Capture'}
-          </button>
+          </Button>
         </>
       ) : (
         <div className="auto-hint">Hold steady. Capture is automatic when the guide locks.</div>

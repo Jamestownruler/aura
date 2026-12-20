@@ -1,29 +1,24 @@
 import type { Mode } from '../theme/tokens';
-import { Glass } from './atoms';
+import { SegmentedControl } from './ui';
 
-/** ModePicker — port of components/ui/ModePicker.tsx (inline = tablet pane). */
-export function ModePicker({ mode, late, onChange, inline }: {
+/** ModePicker - port of components/ui/ModePicker.tsx (inline = tablet pane). */
+export function ModePicker({ mode, onChange, inline }: {
   mode: Mode;
   late: boolean;
   onChange: (mode: Mode) => void;
   inline?: boolean;
 }) {
   return (
-    <Glass className={`mode-picker ${inline ? 'inline' : ''}`}>
-      <button
-        type="button"
-        className={`mode-button ${mode === 'regular' ? (late ? 'mode-btn-on-danger' : 'mode-btn-on-success') : ''}`}
-        onClick={() => onChange('regular')}
-      >
-        <span className={`mode-text ${mode === 'regular' ? 'active' : ''}`}>Regular · 9 AM</span>
-      </button>
-      <button
-        type="button"
-        className={`mode-button ${mode === 'testing' ? (late ? 'mode-btn-on-danger' : 'mode-btn-on-success') : ''}`}
-        onClick={() => onChange('testing')}
-      >
-        <span className={`mode-text ${mode === 'testing' ? 'active' : ''}`}>Testing · 12:40</span>
-      </button>
-    </Glass>
+    <div className={`mode-picker ${inline ? 'inline' : ''}`}>
+      <SegmentedControl
+        ariaLabel="Attendance mode"
+        value={mode}
+        onChange={onChange}
+        options={[
+          { value: 'regular', label: 'Regular · 9 AM' },
+          { value: 'testing', label: 'Testing · 12:40' },
+        ]}
+      />
+    </div>
   );
 }

@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlarmClock, CalendarDays, Check, FileSpreadsheet, KeyRound, Moon, ScanLine, Smartphone, Sun, Tablet, Trash2, UserMinus,
 } from 'lucide-react';
-import { BackButton, Glass, Tactile } from '../components/atoms';
 import { PinGateScreen, hasPin } from '../components/PinGate';
 import { useAlert } from '../components/Alert';
 import type { AlertButton } from '../components/Alert';
@@ -13,13 +12,14 @@ import {
 import type { AppSettings } from '../data/db';
 import { haptic } from '../data/utils';
 import { useAppLayout, useThemeMode } from '../theme/ThemeContext';
+import { Button, Card, ListRow, ListStack, ScreenHeader, SegmentedControl, TextField } from '../components/ui';
 
-/** Port of src/screens/SettingsScreen.tsx — gate → menu → change/delete/date. */
+/** Port of src/screens/SettingsScreen.tsx - gate -> menu -> change/delete/date. */
 type Stage = 'gate' | 'menu' | 'change-pin' | 'delete' | 'date';
 
 export function SettingsScreen({ onBack, onEnrolPhones }: {
   onBack: () => void;
-  /** Opens the one-time phone setup (QR factor) — teacher-only, behind the PIN. */
+  /** Opens the one-time phone setup (QR factor) - teacher-only, behind the PIN. */
   onEnrolPhones: () => void;
 }) {
   const [settings, setSettings] = useState<AppSettings>({});
@@ -71,7 +71,7 @@ export function SettingsScreen({ onBack, onEnrolPhones }: {
   const pinExists = hasPin(settings);
 
   return (
-    <div className="screen settings--polish">
+    <div className="screen settings">
       {stage === 'gate' && (
         <div className="settings-fill">
           <PinGateScreen
@@ -97,11 +97,7 @@ export function SettingsScreen({ onBack, onEnrolPhones }: {
       )}
 
       {stage !== 'gate' && stage !== 'change-pin' && (
-        <div className="capture-header">
-          <BackButton onClick={handleHeaderBack} />
-          <span className="capture-header-title">Settings</span>
-          <div className="header-spacer" />
-        </div>
+        <ScreenHeader title="Settings" onBack={handleHeaderBack} />
       )}
 
       {stage === 'menu' && (
@@ -143,144 +139,110 @@ function MenuStage({ settings, onChangePin, onDeleteStudent, onDeleteAll, onSetD
         <div className="menu-headline">Manage what AuRA stores on this device.</div>
       </div>
 
-      <div className="menu-list">
-        <Tactile className="menu-press" onClick={onChangePin} ariaLabel="Change PIN">
-          <div className="menu-row">
-            <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}><KeyRound size={21} color="var(--primary)" /></div>
-            <div className="menu-copy">
-              <div className="menu-title">Change PIN</div>
-              <div className="menu-subtitle">Enter the current PIN, then choose a new 4-digit PIN</div>
-            </div>
-          </div>
-        </Tactile>
+      <ListStack className="menu-list">
+        <ListRow
+          leading={<span className="menu-icon"><KeyRound size={20} /></span>}
+          title="Change PIN"
+          subtitle="Enter the current PIN, then choose a new 4-digit PIN"
+          ariaLabel="Change PIN"
+          onClick={onChangePin}
+        />
+        <ListRow
+          leading={<span className="menu-icon"><ScanLine size={20} /></span>}
+          title="Phone check-in"
+          subtitle="Set up a student's phone as a second way to check in"
+          ariaLabel="Phone check-in setup"
+          onClick={onEnrolPhones}
+        />
+        <ListRow
+          leading={<span className="menu-icon"><UserMinus size={20} /></span>}
+          title="Delete student data"
+          subtitle="Remove one student's records (e.g. transfer out)"
+          ariaLabel="Delete student data"
+          onClick={onDeleteStudent}
+        />
+        <ListRow
+          leading={<span className="menu-icon menu-icon--danger"><Trash2 size={20} /></span>}
+          title="Delete ALL data"
+          subtitle="Erase every enrollment and attendance record"
+          danger
+          ariaLabel="Delete ALL data"
+          onClick={onDeleteAll}
+        />
+        <ListRow
+          leading={<span className="menu-icon menu-icon--late"><AlarmClock size={20} /></span>}
+          title="Auto-clear date"
+          subtitle={settings.autoClearDate ? `Set: ${settings.autoClearDate}` : 'No date set. Device data is kept until cleared'}
+          ariaLabel="Auto-clear date"
+          onClick={onSetDate}
+        />
+      </ListStack>
 
-        <Tactile className="menu-press" onClick={onEnrolPhones} ariaLabel="Phone check-in setup">
-          <div className="menu-row">
-            <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}><ScanLine size={21} color="var(--primary)" /></div>
-            <div className="menu-copy">
-              <div className="menu-title">Phone check-in</div>
-              <div className="menu-subtitle">Set up a student's phone as a second way to check in</div>
-            </div>
-          </div>
-        </Tactile>
-
-        <Tactile className="menu-press" onClick={onDeleteStudent} ariaLabel="Delete student data">
-          <div className="menu-row">
-            <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}><UserMinus size={21} color="var(--primary)" /></div>
-            <div className="menu-copy">
-              <div className="menu-title">Delete student data</div>
-              <div className="menu-subtitle">Remove one student's records (e.g. transfer out)</div>
-            </div>
-          </div>
-        </Tactile>
-
-        <Tactile className="menu-press" onClick={onDeleteAll} ariaLabel="Delete ALL data">
-          <div className="menu-row">
-            <div className="menu-icon" style={{ background: 'var(--danger-tint)' }}><Trash2 size={21} color="var(--danger)" /></div>
-            <div className="menu-copy">
-              <div className="menu-title">Delete ALL data</div>
-              <div className="menu-subtitle">Erase every enrollment and attendance record</div>
-            </div>
-          </div>
-        </Tactile>
-
-        <Tactile className="menu-press" onClick={onSetDate} ariaLabel="Auto-clear date">
-          <div className="menu-row">
-            <div className="menu-icon" style={{ background: 'var(--late-tint)' }}><AlarmClock size={21} color="var(--late)" /></div>
-            <div className="menu-copy">
-              <div className="menu-title">Auto-clear date</div>
-              <div className="menu-subtitle">
-                {settings.autoClearDate
-                  ? `Set: ${settings.autoClearDate}`
-                  : 'No date set. Device data is kept until cleared'}
-              </div>
-            </div>
-          </div>
-        </Tactile>
-
-        <div className="menu-press format-card">
-          <div className="menu-row menu-row--plain">
-            <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}><FileSpreadsheet size={21} color="var(--primary)" /></div>
-            <div className="menu-copy">
-              <div className="menu-title">SF2 export format</div>
-              <div className="menu-subtitle">Monthly is the official form. Daily is a single-day log for demos.</div>
-            </div>
-          </div>
-          <div className="format-row">
-            <button
-              type="button"
-              className={`format-option ${settings.sf2ExportFormat !== 'daily' ? 'on' : ''}`}
-              onClick={() => { haptic.select(); onSetExportFormat('monthly'); }}
-              aria-pressed={settings.sf2ExportFormat !== 'daily'}
-            >
-              <CalendarDays size={17} />
-              Monthly (official)
-            </button>
-            <button
-              type="button"
-              className={`format-option ${settings.sf2ExportFormat === 'daily' ? 'on' : ''}`}
-              onClick={() => { haptic.select(); onSetExportFormat('daily'); }}
-              aria-pressed={settings.sf2ExportFormat === 'daily'}
-            >
-              <Check size={17} />
-              Daily (demo)
-            </button>
+      <Card className="menu-card">
+        <div className="menu-card-head">
+          <span className="menu-icon"><FileSpreadsheet size={20} /></span>
+          <div className="menu-copy">
+            <div className="menu-title">SF2 export format</div>
+            <div className="menu-subtitle">Monthly is the official form. Daily is a single-day log for demos.</div>
           </div>
         </div>
+        <SegmentedControl
+          ariaLabel="SF2 export format"
+          value={settings.sf2ExportFormat === 'daily' ? 'daily' : 'monthly'}
+          onChange={onSetExportFormat}
+          options={[
+            { value: 'monthly', label: <><CalendarDays size={15} /> Monthly (official)</> },
+            { value: 'daily', label: <><Check size={15} /> Daily (demo)</> },
+          ]}
+        />
+      </Card>
 
-        <div className="menu-press format-card">
-          <div className="menu-row menu-row--plain">
-            <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}>
-              {themeMode === 'dark' ? <Moon size={21} color="var(--primary)" /> : <Sun size={21} color="var(--primary)" />}
-            </div>
-            <div className="menu-copy">
-              <div className="menu-title">Appearance</div>
-              <div className="menu-subtitle">Light for bright rooms, dark for dim halls.</div>
-            </div>
-          </div>
-          <div className="format-row">
-            <button type="button" className={`format-option ${themeMode === 'light' ? 'on' : ''}`}
-              onClick={() => { haptic.select(); setThemeMode('light'); }} aria-pressed={themeMode === 'light'}>
-              <Sun size={17} /> Light
-            </button>
-            <button type="button" className={`format-option ${themeMode === 'dark' ? 'on' : ''}`}
-              onClick={() => { haptic.select(); setThemeMode('dark'); }} aria-pressed={themeMode === 'dark'}>
-              <Moon size={17} /> Dark
-            </button>
+      <Card className="menu-card">
+        <div className="menu-card-head">
+          <span className="menu-icon">{themeMode === 'dark' ? <Moon size={20} /> : <Sun size={20} />}</span>
+          <div className="menu-copy">
+            <div className="menu-title">Appearance</div>
+            <div className="menu-subtitle">Light for bright rooms, dark for dim halls.</div>
           </div>
         </div>
+        <SegmentedControl
+          ariaLabel="Appearance"
+          value={themeMode}
+          onChange={setThemeMode}
+          options={[
+            { value: 'light', label: <><Sun size={15} /> Light</> },
+            { value: 'dark', label: <><Moon size={15} /> Dark</> },
+          ]}
+        />
+      </Card>
 
-        <div className="menu-press format-card">
-          <div className="menu-row menu-row--plain">
-            <div className="menu-icon" style={{ background: 'var(--primary-tint)' }}><Tablet size={21} color="var(--primary)" /></div>
-            <div className="menu-copy">
-              <div className="menu-title">Device</div>
-              <div className="menu-subtitle">Reflow the interface for tablets or keep the phone layout.</div>
-            </div>
-          </div>
-          <div className="format-row">
-            <button type="button" className={`format-option ${layoutMode === 'phone' ? 'on' : ''}`}
-              onClick={() => { haptic.select(); setLayout('phone'); }} aria-pressed={layoutMode === 'phone'}>
-              <Smartphone size={17} /> Phone
-            </button>
-            <button type="button" className={`format-option ${layoutMode === 'tablet' ? 'on' : ''}`}
-              onClick={() => { haptic.select(); setLayout('tablet'); }} aria-pressed={layoutMode === 'tablet'}>
-              <Tablet size={17} /> Tablet
-            </button>
+      <Card className="menu-card">
+        <div className="menu-card-head">
+          <span className="menu-icon"><Tablet size={20} /></span>
+          <div className="menu-copy">
+            <div className="menu-title">Device</div>
+            <div className="menu-subtitle">Reflow the interface for tablets or keep the phone layout.</div>
           </div>
         </div>
-      </div>
+        <SegmentedControl
+          ariaLabel="Device layout"
+          value={layoutMode}
+          onChange={setLayout}
+          options={[
+            { value: 'phone', label: <><Smartphone size={15} /> Phone</> },
+            { value: 'tablet', label: <><Tablet size={15} /> Tablet</> },
+          ]}
+        />
+      </Card>
 
-      <div>
-        <Glass className="privacy-card">
-          <div className="privacy-title">Privacy note</div>
-          <div className="privacy-text">
-            AuRA stores a biometric template and attendance history on this device only. Nothing leaves the device
-            until you export the SF2 file. Deleting a student removes their local template and history; deleting all
-            data wipes every enrollment, attendance record, and this PIN.
-          </div>
-        </Glass>
-      </div>
+      <Card className="privacy-card">
+        <div className="privacy-title">Privacy note</div>
+        <div className="privacy-text">
+          AuRA stores a biometric template and attendance history on this device only. Nothing leaves the device
+          until you export the SF2 file. Deleting a student removes their local template and history; deleting all
+          data wipes every enrollment, attendance record, and this PIN.
+        </div>
+      </Card>
     </div>
   );
 }
@@ -301,7 +263,6 @@ function DeleteStage({ onBack, alert }: {
   }, []);
 
   const toggle = (lrn: string) => {
-    haptic.select();
     setSelected((current) => {
       const next = new Set(current);
       if (next.has(lrn)) next.delete(lrn);
@@ -337,49 +298,43 @@ function DeleteStage({ onBack, alert }: {
           <div className="menu-headline">Select a student to remove their records.</div>
         </div>
 
-        <Glass className="settings-roster-glass">
+        <div className="settings-roster">
           <div className="roster-scroll">
-            <div className="roster-content">
-              {candidates.length === 0 ? (
-                <div className="empty-state"><div className="empty-text">No enrolled students on this device.</div></div>
-              ) : (
-                candidates.map((student) => {
-                  const isSelected = selected.has(student.lrn);
-                  return (
-                    <Tactile
-                      key={student.lrn}
-                      className={`student-row ${isSelected ? 'selected' : ''}`}
-                      onClick={() => toggle(student.lrn)}
-                      ariaLabel={`Select ${student.name}`}
-                      ariaSelected={isSelected}
-                    >
-                      <div className="row-inner">
-                        <div className="student-copy">
-                          <div className="student-name">{student.name}</div>
-                          <div className="student-id">LRN {student.lrn}</div>
-                        </div>
-                        <div className={`check-box ${isSelected ? 'on' : ''}`}>
-                          {isSelected && <Check size={14} strokeWidth={3} />}
-                        </div>
-                      </div>
-                    </Tactile>
-                  );
-                })
-              )}
-            </div>
+            {candidates.length === 0 ? (
+              <div className="empty-state"><div className="empty-text">No enrolled students on this device.</div></div>
+            ) : (
+              candidates.map((student) => {
+                const isSelected = selected.has(student.lrn);
+                return (
+                  <ListRow
+                    key={student.lrn}
+                    title={student.name}
+                    subtitle={<>LRN <span className="mono">{student.lrn}</span></>}
+                    trailing={
+                      <span className={`check-box ${isSelected ? 'on' : ''}`}>
+                        {isSelected && <Check size={13} strokeWidth={3} />}
+                      </span>
+                    }
+                    selected={isSelected}
+                    ariaLabel={`Select ${student.name}`}
+                    onClick={() => toggle(student.lrn)}
+                  />
+                );
+              })
+            )}
           </div>
-        </Glass>
+        </div>
 
-        <button
-          type="button"
-          className="big-button"
+        <Button
+          size="lg"
+          variant="danger"
           disabled={selected.size === 0 || busy}
           onClick={removeSelected}
           aria-label="Delete selected student data"
         >
           {busy ? 'Deleting…' : `Delete ${selected.size > 0 ? `(${selected.size})` : ''}`}
-        </button>
-        <button type="button" className="secondary-button" onClick={onBack} aria-label="Back to settings">Back</button>
+        </Button>
+        <Button variant="secondary" onClick={onBack} aria-label="Back to settings">Back</Button>
       </div>
     </div>
   );
@@ -426,33 +381,30 @@ function DateStage({ settings, setSettings, onBack }: {
         <div className="menu-headline">Auto-clear this device at the end of the school year.</div>
       </div>
 
-      <Glass className="date-card">
-        <div className="date-label">Date (YYYY-MM-DD)</div>
-        <input
-          className="text-input date-input"
+      <Card className="date-card">
+        <TextField
+          label="Date (YYYY-MM-DD)"
           value={value}
           onChange={(e) => { setValue(e.target.value); setSaved(false); }}
           placeholder="e.g. 2027-03-31"
           autoCapitalize="none"
           inputMode="numeric"
+          error={value.length > 0 && !valid ? 'Enter a real calendar date in YYYY-MM-DD form.' : undefined}
+          hint={
+            value.length > 0 && valid
+              ? 'On this date, all enrollments and attendance are wiped the next time the app opens.'
+              : undefined
+          }
         />
-        {value.length > 0 && !valid && (
-          <div className="date-hint">Enter a real calendar date in YYYY-MM-DD form.</div>
-        )}
-        {value.length > 0 && valid && (
-          <div className="date-answer-hint date-answer-hint--spaced">
-            On this date, all enrollments and attendance are wiped the next time the app opens.
-          </div>
-        )}
         {saved && valid && <div className="date-answer-hint date-answer-hint--saved">Saved.</div>}
-        <button type="button" className="primary-button date-save" disabled={!valid} onClick={save} aria-label="Save auto-clear date">
+        <Button size="lg" className="date-save" disabled={!valid} onClick={save} aria-label="Save auto-clear date">
           Save date
-        </button>
+        </Button>
         {settings.autoClearDate && (
-          <button type="button" className="secondary-button" onClick={clear} aria-label="Remove auto-clear date">Remove date</button>
+          <Button variant="secondary" onClick={clear} aria-label="Remove auto-clear date">Remove date</Button>
         )}
-        <button type="button" className="secondary-button" onClick={onBack} aria-label="Back to settings">Back</button>
-      </Glass>
+        <Button variant="quiet" onClick={onBack} aria-label="Back to settings">Back</Button>
+      </Card>
     </div>
   );
 }

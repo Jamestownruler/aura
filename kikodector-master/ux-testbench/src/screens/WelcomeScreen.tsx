@@ -1,7 +1,7 @@
 import { FileSpreadsheet, Fingerprint } from 'lucide-react';
-import { Tactile } from '../components/atoms';
 import { haptic } from '../data/utils';
 import { loadSettings, saveSettings } from '../data/db';
+import { Button } from '../components/ui';
 
 type MarkShape = 'square' | 'circle' | 'triangle';
 
@@ -29,10 +29,8 @@ const FEATURES: { shape: MarkShape; title: string; desc: string }[] = [
 ];
 
 /**
- * WelcomeScreen — first touch for AuRA.
- * Structure polish (`.welcome--polish`): squared geometry and geometric
- * feature marks instead of stock icons. Palette stays the original Aurora
- * system.
+ * WelcomeScreen - first touch for AuRA. Class Record: squared geometry,
+ * geometric feature marks instead of stock icons, one primary action.
  */
 export function WelcomeScreen({
   onContinue,
@@ -50,17 +48,15 @@ export function WelcomeScreen({
   };
 
   return (
-    <div className="screen welcome--polish" style={{ padding: 0 }}>
+    <div className="screen welcome" style={{ padding: 0 }}>
       <div className="welcome-scroll">
         <div className="welcome-inner">
           <div className="welcome-hero">
             <div className="welcome-logo">
-              <Fingerprint size={48} strokeWidth={1.5} />
+              <Fingerprint size={44} strokeWidth={1.5} />
             </div>
             <h1 className="welcome-title">AuRA</h1>
-            <p className="welcome-subtitle">
-              Face or palm check-in for your DepEd class.
-            </p>
+            <p className="welcome-subtitle">Face or palm check-in for your DepEd class.</p>
             <p className="welcome-steps">Pick your class, find your name, scan.</p>
           </div>
 
@@ -82,19 +78,17 @@ export function WelcomeScreen({
           </div>
 
           <div className="welcome-ctas">
-            <Tactile
-              variant="primary"
-              className="welcome-primary-btn"
-              ariaLabel="Continue to class selection"
+            <Button
+              size="lg"
+              aria-label="Continue to class selection"
               onClick={handleContinue}
             >
-              <span className="btn-label">Get started</span>
-            </Tactile>
+              Get started
+            </Button>
 
             {onSettings && (
-              <button
-                type="button"
-                className="link-quiet"
+              <Button
+                variant="quiet"
                 aria-label="Open settings"
                 onClick={() => {
                   haptic.select();
@@ -102,7 +96,7 @@ export function WelcomeScreen({
                 }}
               >
                 Settings
-              </button>
+              </Button>
             )}
           </div>
         </div>

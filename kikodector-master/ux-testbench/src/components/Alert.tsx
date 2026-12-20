@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { Button, Dialog } from './ui';
 
 /**
  * Promise-based stand-in for RN's Alert.alert — native dialog parity for the
@@ -39,24 +40,23 @@ export function AlertProvider({ children }: { children: ReactNode }) {
       {children}
       {state && (
         <div className="alert-overlay">
-          <div className="alert-card" role="alertdialog" aria-label={state.title}>
+          <Dialog ariaLabel={state.title}>
             <div className="alert-title">{state.title}</div>
             {state.message && <div className="alert-message">{state.message}</div>}
             <div className="alert-buttons">
               {state.buttons.map((button) => (
-                <button
+                <Button
                   key={button.text}
-                  type="button"
-                  className={`alert-button ${
-                    button.style === 'destructive' ? 'destructive' : button.style === 'primary' ? 'primary' : ''
-                  }`}
+                  variant={
+                    button.style === 'destructive' ? 'danger' : button.style === 'primary' ? 'primary' : 'secondary'
+                  }
                   onClick={() => resolve(button)}
                 >
                   {button.text}
-                </button>
+                </Button>
               ))}
             </div>
-          </div>
+          </Dialog>
         </div>
       )}
     </AlertContext.Provider>

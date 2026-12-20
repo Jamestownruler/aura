@@ -4,7 +4,7 @@ import { hashSecret, loadSettings, saveSettings, verifySecret } from '../data/db
 import type { AppSettings } from '../data/db';
 import { normalizeRecoveryAnswer } from '../data/pinHash';
 import { haptic } from '../data/utils';
-import { BackButton, CaptureHeader, Glass } from './atoms';
+import { Button, Card, ScreenHeader, TextField } from './ui';
 /**
  * Universal PIN gate — 1:1 port of components/ui/PinGate.tsx. One credential
  * guards every teacher surface (Settings AND enrollment); all ten keypad
@@ -335,7 +335,7 @@ export function PinGateScreen({
   if (!loaded) {
     return (
       <div className="screen">
-        <CaptureHeader title={title} onBack={onExit} />
+        <ScreenHeader title={title} onBack={onExit} />
         <div style={{ flex: 1 }} />
       </div>
     );
@@ -343,40 +343,42 @@ export function PinGateScreen({
 
   return (
     <div className="screen">
-      <CaptureHeader title={title} onBack={handleHeaderBack} />
+      <ScreenHeader title={title} onBack={handleHeaderBack} />
       <div className="gate-scroll">
         <div className="gate-body">
           <div className="gate-icon"><Fingerprint size={26} /></div>
           <div className="gate-title">{copy.title}</div>
           <div className="gate-subtitle">{copy.subtitle}</div>
 
-          <Glass className="gate-card">
+          <Card className="gate-card">
             {showKeypad && (
               <PinPad value={pin} onChange={setPin} disabled={keypadLocked} onComplete={submitPin} />
             )}
 
             {pinMode === 'create-question' && (
               <div className="create-wrap">
-                <input
-                  className={`text-input ${createMissing && !createQuestion.trim() ? 'invalid' : ''}`}
+                <TextField
+                  label="Recovery question"
                   value={createQuestion}
                   onChange={(e) => setCreateQuestion(e.target.value)}
-                  placeholder="Recovery question (e.g. childhood nickname?)"
+                  placeholder="e.g. childhood nickname?"
+                  error={createMissing && !createQuestion.trim() ? 'Add a recovery question.' : undefined}
                 />
-                <input
-                  className={`text-input ${createMissing && !createAnswer.trim() ? 'invalid' : ''}`}
+                <TextField
+                  label="Answer"
                   value={createAnswer}
                   onChange={(e) => setCreateAnswer(e.target.value)}
                   placeholder="Answer"
                   autoCapitalize="none"
+                  hint="Answers are not case-sensitive."
+                  error={createMissing && !createAnswer.trim() ? 'Add an answer.' : undefined}
                 />
-                <div className="answer-hint">Answers are not case-sensitive.</div>
                 {createMissing && (!createQuestion.trim() || !createAnswer.trim()) && (
-                  <div className="gate-hint">Add a recovery question and answer. This is how you reset a forgotten PIN.</div>
+                  <div className="gate-hint">This is how you reset a forgotten PIN.</div>
                 )}
-                <button type="button" className="primary-button" disabled={busy} onClick={saveCreatedPin}>
+                <Button disabled={busy} onClick={saveCreatedPin}>
                   {busy ? 'Saving…' : 'Save PIN'}
-                </button>
+                </Button>
               </div>
             )}
 
@@ -387,28 +389,22 @@ export function PinGateScreen({
                 ) : (
                   <>
                     <div className="forgot-prompt">{settings.recoveryQuestion}</div>
-                    <input
-                      className="text-input"
+                    <TextField
+                      label="Your answer"
                       value={forgotAnswer}
                       onChange={(e) => setForgotAnswer(e.target.value)}
                       placeholder="Your answer"
                       autoCapitalize="none"
                       disabled={recoveryLocked || busy}
                     />
-                    <button
-                      type="button"
-                      className="primary-button"
-                      disabled={recoveryLocked || busy}
-                      onClick={handleForgot}
-                      style={{ opacity: recoveryLocked || busy ? 0.45 : 1 }}
-                    >
+                    <Button disabled={recoveryLocked || busy} onClick={handleForgot}>
                       {busy ? 'Checking…' : 'Continue'}
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
             )}
-          </Glass>
+          </Card>
 
           {busy && showKeypad && <div className="busy-text">Checking…</div>}
 
@@ -420,19 +416,18 @@ export function PinGateScreen({
           )}
 
           {pinMode === 'unlock' && (
-            <button
-              type="button"
-              className="link-press"
+            <Button
+              variant="quiet"
               onClick={() => { setPin(''); setPinError(null); setForgotAnswer(''); setPinMode('forgot'); }}
             >
               Forgot PIN?
-            </button>
+            </Button>
           )}
           {(pinMode === 'forgot' || pinMode === 'reset-pin' || pinMode === 'reset-confirm') && (
-            <button type="button" className="link-press" onClick={returnToUnlock}>Back to PIN entry</button>
+            <Button variant="quiet" onClick={returnToUnlock}>Back to PIN entry</Button>
           )}
           {(pinMode === 'change-verify' || pinMode === 'change-pin' || pinMode === 'change-confirm') && (
-            <button type="button" className="link-press" onClick={() => onAdminDone?.()}>Back to menu</button>
+            <Button variant="quiet" onClick={() => onAdminDone?.()}>Back to menu</Button>
           )}
         </div>
       </div>
