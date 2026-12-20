@@ -109,3 +109,15 @@ shots/
 *.parquet
 *.rar
 *.tar.gz
+
+# IDE / build-log scratch (root-level logs and one-off inspection scripts)
+.idea/
+/build-debug*.txt
+/compile-output.txt
+/decompressed*.txt
+/eas-*.txt
+/line_lengths.txt
+/lines_dump.txt
+/state_wrapper_dump.txt
+/tmp-*.txt
+/tmp_*.py

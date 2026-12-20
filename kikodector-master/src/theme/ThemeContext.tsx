@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Dimensions } from 'react-native';
 import { AppColors, DarkAppColors } from '../constants/theme';
 import type { AppPalette, ThemeMode } from '../constants/theme';
-import { storageService } from '../services/storageService';
+import { storageService, type AppSettings } from '../services/storageService';
 
 export type LayoutMode = 'phone' | 'tablet';
 
@@ -66,32 +66,29 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const setMode = useCallback((next: ThemeMode) => {
-    setModeState(next);
+  /** Merge one preference into stored settings so concurrent edits don't clobber. */
+  const persist = useCallback((patch: Partial<AppSettings>) => {
     storageService
       .loadSettings()
-      .then((saved) => storageService.saveSettings({ ...saved, themeMode: next }))
-      .catch((error) => console.error('Failed to save theme:', error));
+      .then((saved) => storageService.saveSettings({ ...saved, ...patch }))
+      .catch((error) => console.error('Failed to save theme settings:', error));
   }, []);
 
+  const setMode = useCallback((next: ThemeMode) => {
+    setModeState(next);
+    persist({ themeMode: next });
+  }, [persist]);
+
   const toggle = useCallback(() => {
-    setModeState((current) => {
-      const next: ThemeMode = current === 'light' ? 'dark' : 'light';
-      storageService
-        .loadSettings()
-        .then((saved) => storageService.saveSettings({ ...saved, themeMode: next }))
-        .catch((error) => console.error('Failed to save theme:', error));
-      return next;
-    });
-  }, []);
+    const next: ThemeMode = mode === 'light' ? 'dark' : 'light';
+    setModeState(next);
+    persist({ themeMode: next });
+  }, [mode, persist]);
 
   const setLayout = useCallback((next: LayoutMode) => {
     setLayoutState(next);
-    storageService
-      .loadSettings()
-      .then((saved) => storageService.saveSettings({ ...saved, layoutMode: next }))
-      .catch((error) => console.error('Failed to save layout mode:', error));
-  }, []);
+    persist({ layoutMode: next });
+  }, [persist]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({

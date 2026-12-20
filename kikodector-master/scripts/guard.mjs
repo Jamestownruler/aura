@@ -116,6 +116,7 @@ stage(1, 'secrets in git');
     { re: /sk-[A-Za-z0-9]{32,}/, name: 'OpenAI-style secret key' },
     { re: /-----BEGIN (RSA |EC |OPENSSH |PGP )?PRIVATE KEY-----/, name: 'private key' },
     { re: /\bsupabase[_-]?(service[_-]?role|anon)[_-]?key\s*[:=]\s*['"][A-Za-z0-9._-]{20,}['"]/i, name: 'supabase key' },
+    { re: /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/, name: 'JWT / Supabase anon token' },
   ];
 
   const tracked = gitFiles(['ls-files']);
@@ -184,7 +185,23 @@ stage(2, 'learner PII and binary data');
   if (trackedModules.length === 0) pass('no node_modules tracked');
   else fail(`${trackedModules.length} node_modules path(s) are tracked`, trackedModules.slice(0, 3).join(', '));
 
-  // (f) Untracked node_modules directories mean a missing .gitignore. Cheap to
+  // (f) Hardcoded rosters in scripts. Two one-off generators shipped with the
+  //     whole 10-Betelgeuse roster (full names + LRNs) pasted into JS/Python
+  //     and the PII check above could not see them: it only looked for the
+  //     binary template formats. A script with five or more 12-digit LRN-like
+  //     literals is almost certainly an embedded roster; read the gitignored
+  //     roster/CSV instead.
+  const embeddedRosters = [];
+  for (const file of gitFiles(['ls-files']).filter((f) => /^scripts\/.*\.(js|mjs|py)$/.test(f))) {
+    let text;
+    try { text = readFileSync(join(REPO, file), 'utf8'); } catch { continue; }
+    const matches = text.match(/\b\d{12}\b/g) || [];
+    if (matches.length >= 5) embeddedRosters.push(`${file} (${matches.length})`);
+  }
+  if (embeddedRosters.length === 0) pass('no roster-sized LRN lists hardcoded in scripts');
+  else fail(`${embeddedRosters.length} script(s) embed learner identifiers`, embeddedRosters.slice(0, 3).join(', '));
+
+  // (g) Untracked node_modules directories mean a missing .gitignore. Cheap to
   // catch now; the symptom otherwise is a 50,000-file accidental commit.
   const strayModules = [];
   for (const dir of [REPO, join(WS, 'AuRA-QR'), join(REPO, 'ux-testbench')]) {
@@ -197,7 +214,7 @@ stage(2, 'learner PII and binary data');
   if (strayModules.length === 0) pass('node_modules directories are gitignored');
   else fail(`node_modules NOT ignored in: ${strayModules.join(', ')}`, 'add node_modules/ to .gitignore');
 
-  // (g) HISTORY. The check above inspects what is tracked NOW. It cannot see
+  // (h) HISTORY. The check above inspects what is tracked NOW. It cannot see
   // that the same artefacts are still in past commits, which is the case B5
   // left behind: untracked correctly, but the blobs remain in history.
   //
@@ -321,7 +338,7 @@ stage(3, 'hygiene');
     .filter((f) => {
       try {
         const t = readFileSync(join(REPO, f), 'utf8');
-        return /console\.(log|debug)\(['"`](DEBUG|TODO|HACK|XXX|REMOVE)/i.test(t);
+        return /console\.(log|debug)\(['"`](DEBUG|TODO|HACK|XXX|REMOVE)\b/i.test(t);
       } catch { return false; }
     });
   if (debugLeft.length === 0) pass('no DEBUG/TODO markers in app source');
@@ -347,7 +364,9 @@ stage(3, 'hygiene');
   // under REPO, hence joining from WS.
   {
     const remote = [];
-    for (const f of gitFiles(['ls-files', '--', 'AuRA-QR'])) {
+    // -C WS: AuRA-QR is a sibling of REPO, so `ls-files -- AuRA-QR` run from
+    // REPO matched nothing and the check passed while scanning zero files.
+    for (const f of gitFiles(['-C', WS, 'ls-files', '--', 'AuRA-QR'])) {
       if (!f.endsWith('.html')) continue;
       const abs = join(WS, f);
       if (!existsSync(abs)) continue;
@@ -357,7 +376,7 @@ stage(3, 'hygiene');
       }
     }
     if (remote.length === 0) pass('AuRA-QR has no remote script or asset references');
-    else fail(`${remote.length} remote reference(s) in the PWA — voids the localStorage secret posture`, remote.slice(0, 3).join(' | '));
+    else fail(`${remote.length} remote reference(s) in the PWA - voids the localStorage secret posture`, remote.slice(0, 3).join(' | '));
   }
 }
 
@@ -379,39 +398,21 @@ stage(3, 'hygiene');
     //    Checked STATICALLY, because the only place a reject is decided is on
     //    a device, and a rule that only lives in a logcat nobody reads is not
     //    a rule.
-    const rejectLeaks = [];
-    for (const f of gitFiles(['ls-files', '--', 'src'])) {
-      if (!/\.tsx?$/.test(f)) continue;
-      const abs = join(WS, f);
-      if (!existsSync(abs)) continue;
-      const code = readFileSync(abs, 'utf8');
-      for (const m of code.matchAll(/console\.(?:warn|error)\(\s*`([^`]*)`/g)) {
-        const template = m[1];
-        if (!/name/i.test(template)) continue;
-        const isReject = /match=false|reason=wrong|not verified|reject/i.test(template);
-        if (isReject) rejectLeaks.push(`${f}: ${template.slice(0, 70)}`);
-      }
-    }
-    // 1. A REJECT MUST NEVER NAME A STUDENT.
-    //    The app's own rule: "which student was it" is exactly the wrong
-    //    thing to write next to a stranger. A success line may name them; a
-    //    rejection line must not.
-    //
-    //    Checked STATICALLY, because the only place a reject is decided is on
-    //    a device, and a rule that only lives in a logcat nobody reads is not
-    //    a rule.
     //
     //    The templates are built from SEVERAL string literals joined with +,
     //    so a check that only reads the first chunk misses every one of
     //    them - which is how the QR wrong-student line slipped through a
     //    check written to catch it. The chunks are joined before matching.
+    const rejectLeaks = [];
     const legacyLeaks = [];
     for (const f of gitFiles(['ls-files', '--', 'src'])) {
       // `git ls-files` from the REPO prints REPO-relative paths, so the file is
       // at join(REPO, f). Joining from WS pointed at a path that does not
       // exist, and the loop skipped every file - a check that scanned
       // nothing and passed. That is worse than no check.
+      if (!/\.tsx?$/.test(f)) continue;
       const abs = join(REPO, f);
+      if (!existsSync(abs)) continue;
       const code = readFileSync(abs, 'utf8');
       for (const m of code.matchAll(/console\.(?:log|warn|error)\(([\s\S]{0,600}?)\);/g)) {
         // Join the template chunks so a reject marker in the second chunk is

@@ -66,12 +66,10 @@
     "nitrogen": "^0.37.1",
     "patch-package": "^8.0.1",
     "sharp": "^0.35.3",
-    "tailwindcss": "^3.4.0",
     "typescript": "~6.0.3"
   },
   "scripts": {
     "start": "expo start",
-    "reset-project": "node ./scripts/reset-project.js",
     "bypass:install": "powershell -ExecutionPolicy Bypass -File ./scripts/bypass-install.ps1",
     "eas:build:dev": "eas build --platform android --profile development",
     "eas:build:preview": "eas build --platform android --profile preview",

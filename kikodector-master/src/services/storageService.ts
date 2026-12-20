@@ -103,7 +103,7 @@ export const storageService = {
         confidence: record.confidence,
         verified: record.verified,
       });
-      console.log('Attendance saved successfully:', record.name, record.lrn);
+      console.log('Attendance saved successfully');
     } catch (error) {
       console.error('Failed to save attendance:', error);
       throw error;
@@ -194,10 +194,10 @@ export const storageService = {
         lrn
       );
       if (result.changes > 0) {
-        console.log(`Removed attendance records for LRN ${lrn} (${result.changes} deleted)`);
+        console.log(`Removed ${result.changes} attendance record(s)`);
       }
     } catch (error) {
-      console.error(`Failed to delete attendance records for LRN ${lrn}:`, error);
+      console.error('Failed to delete attendance records:', error);
       throw error;
     }
   },

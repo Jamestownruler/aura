@@ -75,8 +75,10 @@ screen mount (both screens).
 - Deliberate exception: `assets/betelgeuse-*.json` STAY tracked. They are build
   inputs imported by `localStudents.ts` and ship inside the APK, so untracking
   breaks the build without reducing exposure. The real fix is a "no bundled
-  roster" build variant. `facenet512.h5` (95 MB) also stays — not PII, and the
-  embedding generator reads it from `assets/`; LFS candidate.
+  roster" build variant. `facenet512.h5` (95 MB) is gitignored and not needed
+  for the shipped app; the cleanup removed it from the working tree, and
+  `scripts/download-facenet-tflite.js` can fetch it again when regenerating
+  embeddings.
 
 
 ## B6 — tests/ promoted
