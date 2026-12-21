@@ -50,7 +50,7 @@ OUT_DIR = os.path.join(ROOT, "pwa", "fonts")
 CANDIDATE_DIRS = [
     os.path.join(ROOT, "node_modules", "@expo-google-fonts", "jetbrains-mono"),
     os.path.join(
-        os.path.dirname(ROOT), "kikodector-master", "node_modules",
+        os.path.dirname(ROOT), "aura", "node_modules",
         "@expo-google-fonts", "jetbrains-mono",
     ),
 ]

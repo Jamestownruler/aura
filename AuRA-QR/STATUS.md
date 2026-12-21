@@ -16,7 +16,7 @@ Verified against the deployment, not locally: page boots with no console errors,
 `window.isSecureContext` true, `crypto.subtle` present, `getUserMedia` present,
 service worker registers and controls, and a reload with network emulated
 offline still boots the app. `AURA_QR_ORIGIN` in
-`kikodector-master/src/features/biometrics/qr/hosting.ts` matches the live
+`aura/src/features/biometrics/qr/hosting.ts` matches the live
 origin, so the Settings entry now appears with no code change.
 
 ---
@@ -36,7 +36,7 @@ origin, so the Settings entry now appears with no code change.
 | — | Research server: Pages Functions + D1 receive the attendance records (CSV/JSON out) | `6a726b8` |
 | — | PIN factor: the same phone secret as QR, read out as a rotating 4-digit code | — |
 
-`node check.js` → **320 checks green**. `node ../kikodector-master/scripts/guard.mjs` → passed,
+`node check.js` → **320 checks green**. `node ../aura/scripts/quality-control.mjs` → passed,
 including the deploy-set gate (`scripts/build-deploy.mjs --check`).
 
 ### What "green" actually means
@@ -101,7 +101,7 @@ any.
 
 ### Notes for whoever picks this up
 
-- **Migration v7 must land with its block.** `guard.mjs` fails the build otherwise — this is the
+- **Migration v7 must land with its block.** `quality-control.mjs` fails the build otherwise — this is the
   v1→v2 split bug class. The block is `if (currentVersion <= 6)`, inserted before the
   `PRAGMA user_version` write.
 - **`qr_secrets` must stay out of sync bundles**, like every other biometric vault. See
@@ -141,9 +141,9 @@ node check.js --serve         # serve pwa/selftest.html on a real phone
 node scripts/vendor-deps.mjs --check   # vendored jsQR/qrcode still match node_modules
 node scripts/build-deploy.mjs --check  # deployable file set is complete (sw.js!)
 
-cd ../kikodector-master
+cd ../aura
 npm test                      # includes the repo guard
-node scripts/guard.mjs        # full: secrets, PII, hygiene, migrations, parity, build
+node scripts/quality-control.mjs        # full: secrets, PII, hygiene, migrations, parity, build
 ```
 
 Browser suites are skipped, loudly, if no Chromium-family browser is found.

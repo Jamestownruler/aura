@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * Vendor the browser dependencies into pwa/vendor/.
  *

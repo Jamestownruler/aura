@@ -11,7 +11,7 @@
 > (replay window analysis, bearer-token inversion, child-safety position) — those
 > arguments still hold. Where they conflict, this file wins.
 
-Companions: `docs/periocular-plan.md` (biometrics), `kikodector-master/docs/kiosk-mode.md` (interaction constraints).
+Companions: `docs/periocular-plan.md` (biometrics), `aura/docs/kiosk-mode.md` (interaction constraints).
 
 ---
 
@@ -98,17 +98,17 @@ AuRA-QR/pwa/
   selftest.html       on-device secure-context / camera check (NOT shipped)
   vectors.js          RFC 6238 vectors for the self-test (NOT shipped)
 
-kikodector-master/src/features/biometrics/qr/
+aura/src/features/biometrics/qr/
   qrFactorService.ts    secret generation/storage, nonce, HMAC verification
   qrPayloads.ts         aura://e | c | r encode + decode, HMAC verify
   hmacSha1.ts           HMAC-SHA1 + Base32, pure TS (kiosk side of the parity)
   qrDecode.ts           kiosk-side decode of the phone's answer
   QrCode.tsx            QR rendering for the kiosk display
   hosting.ts            the deployed PWA origin - the single constant
-kikodector-master/src/screens/
+aura/src/screens/
   QrCheckInScreen.tsx   kiosk check-in: show the challenge, read the answer
   QrEnrollScreen.tsx    kiosk enrolment: issue a one-time secret
-kikodector-master/src/services/db.ts   migration v7 - qr_secrets table
+aura/src/services/db.ts   migration v7 - qr_secrets table
 ```
 
 The plan originally named `qrChallengeScreen.ts` / `qrResponseScreen.ts`. They

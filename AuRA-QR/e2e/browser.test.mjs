@@ -1,4 +1,4 @@
-﻿// End-to-end: run the REAL scanner in a REAL browser against a FAKE camera.
+// End-to-end: run the REAL scanner in a REAL browser against a FAKE camera.
 //
 // This is the check that node cannot do. Everything below the pure-function
 // line -- getUserMedia, permission, <video> playback, canvas readback, frame

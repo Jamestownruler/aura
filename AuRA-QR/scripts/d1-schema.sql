@@ -1,6 +1,6 @@
 -- AuRA sync receiver — the server side of the kiosk's sync outbox.
 --
--- The bundle the kiosk pushes is `aura-sync-v1` (kikodector-master/src/services/syncService.ts).
+-- The bundle the kiosk pushes is `aura-sync-v1` (aura/src/services/syncService.ts).
 -- It carries RECORDS ONLY: attendance rows, roster rows, class rows. It never
 -- carries biometric material — face templates, palm ridges and QR secrets stay
 -- on the device. That property is the reason this schema has no vault column

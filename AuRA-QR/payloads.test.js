@@ -1,4 +1,4 @@
-﻿// Payload schema conformance for AuRA-QR, step 2 of AuRA-QR/PWA-PLAN.md.
+// Payload schema conformance for AuRA-QR, step 2 of AuRA-QR/PWA-PLAN.md.
 // Run: node AuRA-QR/payloads.test.js
 //
 // Emphasis on the cases that actually bite in production:
@@ -59,7 +59,7 @@ console.log('=== enrolment round trip ===\n');
     secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
   };
   const payload = encodeEnrolment(student);
-  check('scheme is aura://', payload.startsWith('aura://e?'), payload.slice(0, 24) + 'â€¦');
+  check('scheme is aura://', payload.startsWith('aura://e?'), payload.slice(0, 24) + '…');
 
   const decoded = decodePayload(payload);
   check('type is e', decoded.type === 'e');
@@ -84,12 +84,12 @@ console.log('=== enrolment round trip ===\n');
   check('payload percent-encodes the comma', payload.includes('Docdocil%2C'), 'comma escaped');
 }
 
-// Diacritics. DepEd rosters are full of Ã± and Ã©; a mojibake here would show a
+// Diacritics. DepEd rosters are full of ñ and é; a mojibake here would show a
 // student's name mangled in their own header.
 console.log('\n=== names with diacritics and special characters ===\n');
 {
   const names = [
-    'AÃ±on, Jr. NiÃ±o',
+    'Añon, Jr. Niño',
     "O'Brien, Sean",
     'Dela Cruz, Maria & Rosa',
     'é™ˆ, ä¼Ÿæ˜Ž',

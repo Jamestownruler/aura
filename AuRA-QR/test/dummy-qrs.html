@@ -374,7 +374,7 @@ document.getElementById('verify').addEventListener('click', () => {
  *   The kiosk also has a lockout (five wrong tries, then a wait that
  *   doubles) and keeps its counters in the database so a restart does not
  *   wipe them. That lives in the app, not here: the authoritative rules are
- *   `kikodector-master/src/features/biometrics/pin/pinRules.ts` and they are
+ *   `aura/src/features/biometrics/pin/pinRules.ts` and they are
  *   covered by `tests/pin-factor.test.js`. This page is a test rig, so it
  *   checks the code and the replay, and leaves the lockout to the real thing.
  */

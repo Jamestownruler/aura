@@ -220,7 +220,7 @@ async function oracleHmac(keyHex, msgHex) {
   let ts = null;
   let skipReason = null;
   try {
-    ts = await import('../kikodector-master/src/features/biometrics/qr/hmacSha1.ts');
+    ts = await import('../aura/src/features/biometrics/qr/hmacSha1.ts');
   } catch (error) {
     skipReason = error && error.code === 'ERR_UNKNOWN_FILE_EXTENSION'
       ? 'this Node cannot import .ts directly (needs >= 23)'

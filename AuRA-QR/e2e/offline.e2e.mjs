@@ -1,4 +1,4 @@
-﻿// Offline verification, step 5 of AuRA-QR/PWA-PLAN.md.
+// Offline verification, step 5 of AuRA-QR/PWA-PLAN.md.
 //
 // "Precache all six files so the PWA works in airplane mode after first load."
 // That claim is either tested or it is a hope, so:

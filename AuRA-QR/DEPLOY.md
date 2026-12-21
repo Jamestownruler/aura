@@ -1,6 +1,6 @@
 # AuRA-QR PWA — Cloudflare Pages
 
-The student's phone app. The kiosk (the Expo app in `kikodector-master/`) shows
+The student's phone app. The kiosk (the Expo app in `aura/`) shows
 a challenge QR; this app answers it.
 
 The same Pages project also hosts the **research sync receiver** — the two
@@ -188,7 +188,7 @@ The site is served at the **root** of the project domain
 (`https://<project>.pages.dev`), which is what the service worker scope and the
 manifest `start_url` both assume. There is no `/REPO/` subpath on this host.
 
-`AURA_QR_ORIGIN` in `kikodector-master/src/features/biometrics/qr/hosting.ts` is
+`AURA_QR_ORIGIN` in `aura/src/features/biometrics/qr/hosting.ts` is
 already set to the live origin. That constant is the only place the URL exists —
 change it here if the deployment ever moves.
 

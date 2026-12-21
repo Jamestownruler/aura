@@ -2,8 +2,8 @@
 AURA_PALM_TEST/
 session1/
 session2/
-kikodector-master/palm-data-new/
-kikodector-master/backups/
+aura/palm-data-new/
+aura/backups/
 # Periocular: source photos and derived eye crops are biometric templates.
 # kaggle-ocular/ is derived from them and is uploaded to Kaggle by hand, so it
 # must never end up in history either.
@@ -18,8 +18,8 @@ kaggle-ocular.zip
 # git-filter-repo purged the path across all 27 commits on 2026-10-18, before
 # this repo was ever pushed. Re-ignoring it keeps a local copy from being
 # re-added by the next `git add -A`.
-kikodector-master/docs/palm-v2-eval/pre-crop-fix/overlays/
-# (kikodector-master/.gitignore additionally excludes necessery/, Face-Images/,
+aura/docs/palm-v2-eval/pre-crop-fix/overlays/
+# (aura/.gitignore additionally excludes necessery/, Face-Images/,
 #  roster csvs, localStudents.ts, embeddings — keep that posture absolute.)
 
 # ---- session / scratch artifacts ----
@@ -44,5 +44,5 @@ verify-run.log
 .impeccable/
 skills-lock.json
 
-# kikodector-master/.gitignore covers its own node_modules (any depth),
+# aura/.gitignore covers its own node_modules (any depth),
 # .expo, dist, android build outputs, *.log and PII files.

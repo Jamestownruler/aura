@@ -1,0 +1,4 @@
+#!/usr/bin/env sh
+# Pre-commit Quality Control gate.
+# Enable once per clone/worktree: git config core.hooksPath .githooks
+node aura/scripts/quality-control.mjs --fast

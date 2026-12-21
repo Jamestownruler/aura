@@ -1,4 +1,4 @@
-﻿// Scanner tests â€” step 3 of AuRA-QR/PWA-PLAN.md.
+// Scanner tests â€” step 3 of AuRA-QR/PWA-PLAN.md.
 // Run: node scanner.test.js
 //
 // Split deliberately:
@@ -93,7 +93,7 @@ console.log('=== 1. pure frame decoding ===\n');
   const img = renderQr(enrollmentPayload);
   const text = scanFrame(img.rgba, img.width, img.height);
   check('decodes an enrolment payload', text === enrollmentPayload,
-    text ? `got ${text.slice(0, 44)}â€¦` : 'nothing decoded');
+    text ? `got ${text.slice(0, 44)}…` : 'nothing decoded');
 }
 
 {
@@ -295,7 +295,7 @@ const makeDeps = ({ frame, width = 320, height = 320, hash = '' } = {}) => {
   check('the QR was decoded on the first frame', scanner.decodeCount >= 1,
     `${scanner.decodeCount} decodes`);
   check('the decoded text reaches onResult', received === enrollmentPayload,
-    received ? received.slice(0, 44) + 'â€¦' : 'nothing received');
+    received ? received.slice(0, 44) + '…' : 'nothing received');
 
   delete globalThis.location;
 }

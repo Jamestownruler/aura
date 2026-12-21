@@ -1,4 +1,4 @@
-﻿// Synthesise a fake webcam feed as a .y4m video file.
+// Synthesise a fake webcam feed as a .y4m video file.
 //
 // WHY A FILE AND NOT A CANVAS
 //   Chromium accepts --use-file-for-fake-video-capture=<file.y4m>. It then

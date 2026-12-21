@@ -458,7 +458,7 @@ in.
 | `AuRA-QR/scripts/make-fonts.py` | **New.** Subsets the two JetBrains Mono weights out of `node_modules` into `pwa/fonts/`. Generated, never committed as opaque binaries — the same rule as the icons. |
 | `AuRA-QR/scripts/make-icons.mjs` | The PWA icon is redrawn: the finder pattern, flat, in Aurora — not white on navy. Same treatment as the kiosk's, so the two icons are siblings. |
 | `AuRA-QR/check.js` | **New checks.** No remote resource references of any kind in the PWA — stylesheets, fonts, images, not just script tags, because a remote font is exactly the hole that matters. Plus: the fonts are in the precache, and the deployed set contains them. |
-| `kikodector-master/assets/images/icon*.png`, `splash-icon.png` | The kiosk's icon is **also** off-system: a glossy white "A" on azure `#399DFC` — a blue that is not in the Aurora palette, with a gloss that contradicts the theme's own "one light source" rule. Flattened to the PWA's treatment: flat, no gloss, Aurora ground, white mark, the same grid. The "A" stays; it is the brand mark and the splash already shows it. |
+| `aura/assets/images/icon*.png`, `splash-icon.png` | The kiosk's icon is **also** off-system: a glossy white "A" on azure `#399DFC` — a blue that is not in the Aurora palette, with a gloss that contradicts the theme's own "one light source" rule. Flattened to the PWA's treatment: flat, no gloss, Aurora ground, white mark, the same grid. The "A" stays; it is the brand mark and the splash already shows it. |
 
 **The deploy set and the guard.** `build-deploy.mjs` derives the file list
 from the service worker's PRECACHE, so the fonts arrive automatically once

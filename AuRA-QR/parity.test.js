@@ -246,7 +246,7 @@ console.log('\n=== generated secrets round trip ===\n');
 // ------------------------------------------- kiosk TS port (step 6b)
 //
 // The kiosk recomputes the HMAC in TypeScript
-// (kikodector-master/src/features/biometrics/qr/hmacSha1.ts). If it disagreed
+// (aura/src/features/biometrics/qr/hmacSha1.ts). If it disagreed
 // with the reference in any way, EVERY check-in would fail with no local
 // symptom, so it is asserted equal here, case for case. Node >= 23/24 strips TS
 // types on import, so the port runs directly; on an older runtime this is
@@ -256,7 +256,7 @@ console.log('\n=== kiosk TS port parity (step 6b) ===\n');
   let ts = null;
   let skipReason = null;
   try {
-    ts = await import('../kikodector-master/src/features/biometrics/qr/hmacSha1.ts');
+    ts = await import('../aura/src/features/biometrics/qr/hmacSha1.ts');
   } catch (error) {
     skipReason = error && error.code === 'ERR_UNKNOWN_FILE_EXTENSION'
       ? 'this Node cannot import .ts directly (needs >= 23)'

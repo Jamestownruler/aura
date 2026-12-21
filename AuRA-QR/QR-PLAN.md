@@ -240,9 +240,9 @@ as four digits, and the student types it into the kiosk.
   minutes. The counters live in the database (`pin_state`, migration v8) so a
   restart does not wipe them.
 
-The rules live in `kikodector-master/src/features/biometrics/pin/pinRules.ts` —
+The rules live in `aura/src/features/biometrics/pin/pinRules.ts` —
 pure, no database, no React — and are exercised by
-`kikodector-master/tests/pin-factor.test.js`. The phone's code and the kiosk's
+`aura/tests/pin-factor.test.js`. The phone's code and the kiosk's
 expected code are checked against each other across the two implementations in
 `AuRA-QR/e2e/dev-qr.e2e.mjs`.
 

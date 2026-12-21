@@ -20,7 +20,7 @@
 //   calls, and has no analytics, login, or remote content -- the XSS surface is
 //   exactly the code in this directory, which is also what it is audited for.
 //   Adding any third-party script to index.html voids that argument, and
-//   scripts/guard.mjs asserts the absence of remote script tags for that
+//   scripts/quality-control.mjs asserts the absence of remote script tags for that
 //   reason. If the PWA ever gains remote content, this file has to move to
 //   IndexedDB with the key held outside page scope.
 //

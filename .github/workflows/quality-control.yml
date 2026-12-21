@@ -1,0 +1,27 @@
+name: Quality Control
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  quality-control:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: aura/package-lock.json
+
+      - name: Install dependencies
+        working-directory: aura
+        run: npm ci
+
+      - name: Run Quality Control (all gates)
+        run: node aura/scripts/quality-control.mjs
