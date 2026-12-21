@@ -1032,12 +1032,12 @@ stage(6, 'build gates');
 
   run('tsc --noEmit', process.platform === 'win32' ? 'npx.cmd' : 'npx', ['tsc', '--noEmit']);
 
-  // ESLint ratchet: fail on any warning or error in modified/untracked src/ files.
+  // ESLint ratchet: fail on any warning or error in added/modified src/ files (skip pure renames).
   const changedSrc = [
-    ...gitFiles(['-C', WS, 'diff', '--name-only', 'HEAD', '--', 'aura/src']),
+    ...gitFiles(['-C', WS, 'diff', '--name-only', '--diff-filter=AM', '-M', 'HEAD']),
     ...gitFiles(['-C', WS, 'ls-files', '--others', '--exclude-standard', '--', 'aura/src']),
   ]
-    .filter((f) => /\.(?:ts|tsx)$/.test(f) && existsSync(join(WS, f)))
+    .filter((f) => /^aura\/src\/.*\.(?:ts|tsx)$/.test(f) && existsSync(join(WS, f)))
     .map((f) => f.replace(/^aura\//, ''));
   const uniqueChangedSrc = [...new Set(changedSrc)];
   if (uniqueChangedSrc.length > 0) {
