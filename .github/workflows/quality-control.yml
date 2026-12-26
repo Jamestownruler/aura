@@ -17,11 +17,22 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: aura/package-lock.json
+          cache-dependency-path: |
+            aura/package-lock.json
+            AuRA-QR/package-lock.json
 
-      - name: Install dependencies
+      - name: Install kiosk dependencies
         working-directory: aura
         run: npm ci
+
+      - name: Install AuRA-QR dependencies
+        working-directory: AuRA-QR
+        run: npm ci
+
+      - name: Provide gitignored config stubs for CI
+        run: |
+          test -f aura/src/config/rosterData.ts || cp aura/src/config/rosterData.example.ts aura/src/config/rosterData.ts
+          test -f aura/src/config/localStudents.ts || cp aura/src/config/localStudents.example.ts aura/src/config/localStudents.ts
 
       - name: Run Quality Control (all gates)
         run: node aura/scripts/quality-control.mjs
