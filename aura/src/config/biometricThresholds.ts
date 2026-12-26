@@ -71,6 +71,17 @@ export const BIOMETRIC_THRESHOLDS = {
   PALM_RIDGE_ACCEPT: 0.14,
   PALM_RIDGE_REJECT: 0.49,
   /**
+   * Borderline near-tie margin (P7 hubness guard; promoted from warn-only on
+   * 2026-12-26). In the borderline band (RETRY_FLOOR <= self < MATCH) a claimed
+   * palm within this margin of another enrolled template is ambiguous, so
+   * ridge evidence can no longer RESCUE it — it falls through to the existing
+   * retry/no-match path. Straight accepts (self >= PALM_MATCH) are untouched:
+   * the gallery max cross-template cosine is 0.559 (p95 0.364), and 0.03 is the
+   * warn-only tolerance carried from PalmNet 1.7. Recalibrate only with live
+   * borderline capture data.
+   */
+  PALM_MARGIN: 0.03,
+  /**
    * Non-enrolled floor (PalmNet 1.7). Below this best-cosine the palm is
    * nobody in the roster — "not enrolled", not "bad capture, retry".
    * Set CONSERVATIVELY at 0.35: held-out Tongji strangers score HIGH

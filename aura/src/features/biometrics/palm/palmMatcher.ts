@@ -1,7 +1,7 @@
-import { LocalStudent } from '../../../config/localStudents';
+import type { LocalStudent } from '../../../config/localStudents';
 import { BIOMETRIC_THRESHOLDS } from '../../../config/biometricThresholds';
 import { base64ToBytes, ridgeHamming } from './palmRidge';
-import { Student } from '../../../types/attendance';
+import type { Student } from '../../../types/attendance';
 
 export interface PalmMatchResult {
   matched: boolean;
@@ -118,6 +118,83 @@ export const fuseRidgeBorderline = (
     return { verdict: 'reject', hamming };
   }
   return { verdict: 'retry', hamming };
+};
+
+/** Borderline cohort/margin guard result (see assessPalmCohortGuard). */
+export interface PalmCohortGuard {
+  selfScore: number;
+  /** Highest similarity among OTHER enrolled students (0 when none). */
+  bestOtherScore: number;
+  /** LRN of that other student, or null when no other template exists. */
+  bestOtherId: string | null;
+  /** selfScore - bestOtherScore; <= 0 means another template outranks claimed. */
+  margin: number;
+  /** Top-K non-claimed cohort mean/std (AS-norm probe side). */
+  cohortMean: number;
+  cohortStd: number;
+  /** (selfScore - cohortMean) / max(cohortStd, 0.01); 0 with no cohort. */
+  cohortZ: number;
+  /** True when another enrolled template is within PALM_MARGIN of the claimed score. */
+  nearTie: boolean;
+}
+
+const COHORT_TOP_K = 5;
+
+/**
+ * Borderline cohort/margin guard (P7 hubness + AS-norm direction, 2026-12-26).
+ *
+ * The 1:1 claimed-identity path can be fooled in the borderline band when a
+ * hub-like template (or another enrolled classmate) scores nearly as high as
+ * the claimed one. `margin` is the direct self-vs-best-other separation;
+ * `cohortZ` is the AS-norm-direction probe statistic over the top-K highest
+ * non-claimed enrolled scores. The decision uses the conservative margin bar
+ * (PALM_MARGIN, the old warn-only 0.03) only inside the borderline branch;
+ * straight accepts and the cohortZ evidence log are untouched until live
+ * data can calibrate a z floor. Pure math — no RN imports (Node-testable).
+ */
+export const assessPalmCohortGuard = (
+  queryTemplate: number[],
+  claimed: LocalStudent | null | undefined,
+  candidates: LocalStudent[],
+  topK: number = COHORT_TOP_K,
+): PalmCohortGuard | null => {
+  if (!claimed?.palmTemplate || claimed.palmTemplate.length === 0) return null;
+  const selfScore = calculatePalmSimilarity(queryTemplate, claimed.palmTemplate);
+  const otherScores: { id: string; score: number }[] = [];
+  for (const student of candidates) {
+    if (!student.palmTemplate || student.palmTemplate.length === 0) continue;
+    if (student.lrn === claimed.lrn) continue;
+    otherScores.push({
+      id: student.lrn,
+      score: calculatePalmSimilarity(queryTemplate, student.palmTemplate),
+    });
+  }
+  otherScores.sort((a, b) => b.score - a.score);
+  const bestOtherScore = otherScores.length > 0 ? otherScores[0].score : 0;
+  const bestOtherId = otherScores.length > 0 ? otherScores[0].id : null;
+  const margin = selfScore - bestOtherScore;
+
+  const k = Math.max(1, Math.min(topK, otherScores.length));
+  const top = otherScores.slice(0, k);
+  let cohortMean = 0;
+  let cohortStd = 0;
+  let cohortZ = 0;
+  if (top.length > 0) {
+    cohortMean = top.reduce((sum, v) => sum + v.score, 0) / top.length;
+    const varTop = top.reduce((sum, v) => sum + (v.score - cohortMean) ** 2, 0) / top.length;
+    cohortStd = Math.sqrt(varTop);
+    cohortZ = (selfScore - cohortMean) / Math.max(cohortStd, 0.01);
+  }
+  return {
+    selfScore,
+    bestOtherScore,
+    bestOtherId,
+    margin,
+    cohortMean,
+    cohortStd,
+    cohortZ,
+    nearTie: otherScores.length > 0 && margin <= BIOMETRIC_THRESHOLDS.PALM_MARGIN,
+  };
 };
 
 /**

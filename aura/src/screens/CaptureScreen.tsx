@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Image, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { ViewStyle } from 'react-native';
+import type { LayoutChangeEvent, ViewStyle } from 'react-native';
 import * as FileSystem from 'expo-file-system/legacy';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { AppPalette } from '../constants/theme';
@@ -13,6 +13,7 @@ import { getLocalStudents, LocalStudent } from '../config/localStudents';
 import { findBestFaceMatch, scoreSelectedFace } from '../features/biometrics/face/faceMatcher';
 import { getFaceNetService } from '../features/biometrics/face/faceNetService';
 import {
+  assessPalmCohortGuard,
   findBestPalmMatch,
   fuseRidgeBorderline,
   RidgeFusionMode,
@@ -63,15 +64,15 @@ interface CaptureScreenProps {
  * here fixes ring/spotlight geometry with zero worklet changes.
  */
 function TrackingOverlayContainer({ live, children }: { live: LiveTracking; children: ReactNode }) {
+  const handleLayout = useCallback((e: LayoutChangeEvent) => {
+    live.containerW.set(Math.max(e.nativeEvent.layout.width, 1));
+    live.containerH.set(Math.max(e.nativeEvent.layout.height, 1));
+  }, [live]);
   return (
     <View
       style={StyleSheet.absoluteFill}
       pointerEvents="none"
-      onLayout={(e) => {
-        // eslint-disable-next-line react-hooks/immutability -- documented Reanimated pattern: mutate shared values from event handlers
-        live.containerW.value = Math.max(e.nativeEvent.layout.width, 1);
-        live.containerH.value = Math.max(e.nativeEvent.layout.height, 1);
-      }}
+      onLayout={handleLayout}
     >
       {children}
     </View>
@@ -194,6 +195,10 @@ export function CaptureScreen({
     minArea: biometric === 'face' ? 0.05 : 0.04,
     maxArea: biometric === 'face' ? 0.5 : 0.85,
     goodFramesToCapture: biometric === 'face' ? 5 : 3,
+    // Palm locks on only 3 frames; require frame-to-frame steadiness so a
+    // sweeping hand cannot fire a motion-blurred shutter. Face keeps its
+    // existing goldilocks gate (its liveness burst already handles motion).
+    requireSteady: biometric !== 'face',
     onStable: () => {
       if (!isCapturing && !isProcessing) handleCaptureRef.current();
     },
@@ -223,6 +228,37 @@ export function CaptureScreen({
   // rebuild the frame pipeline, starving the lock counter (auto-capture
   // would never fire).
   const cameraOutputs = useMemo(() => [live.frameOutput, photoOutput], [live.frameOutput, photoOutput]);
+
+  const toggleFacing = useCallback(() => {
+    setFacing((f) => (f === 'front' ? 'back' : 'front'));
+  }, []);
+  // Stable JSX handler: routes through handleCaptureRef (assigned every
+  // render) so Pressable does not get a fresh callback identity each time.
+  const handleManualCapture = useCallback(() => {
+    handleCaptureRef.current();
+  }, []);
+  // Memoized JSX props: react-perf flags object/array literals created in the
+  // render scope (React Native would pass a fresh identity every render).
+  const frozenSource = useMemo(
+    () => (frozenUri ? { uri: toFileUri(frozenUri) } : null),
+    [frozenUri]
+  );
+  const flashOverlayStyle = useMemo(
+    () => [StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF', opacity: flashOpacity }],
+    [flashOpacity]
+  );
+  const lockMeterFillStyle = useMemo(
+    () => [styles.lockMeterFill, lockMeterStyle],
+    [styles.lockMeterFill, lockMeterStyle]
+  );
+  const ridgeSource = useMemo(
+    () => (ridgeViewUri ? { uri: ridgeViewUri } : null),
+    [ridgeViewUri]
+  );
+  const manualCaptureStyle = useMemo(
+    () => [styles.logButton, { backgroundColor: button }, (isCapturing || isProcessing) ? styles.disabled : null],
+    [styles.logButton, styles.disabled, button, isCapturing, isProcessing]
+  );
 
   const handleCapture = async () => {
     if (Platform.OS === 'web') {
@@ -289,11 +325,18 @@ export function CaptureScreen({
             // box is reused for the crop-embed step below.
             setRecognitionStatus('Checking face position...');
             const detection = await detectFacesInImage(photoPath);
-            if (!detection.success || !detection.faces) {
+            if (
+              !detection.success ||
+              !detection.faces ||
+              detection.imageWidth == null ||
+              detection.imageHeight == null
+            ) {
               setRecognitionStatus(detection.error ?? 'Face detection failed. Try again.');
               disposePhoto();
               return;
             }
+            const faceImageWidth = detection.imageWidth;
+            const faceImageHeight = detection.imageHeight;
 
             const gate = evaluateFaceGoldilocks(detection.faces);
             if (!gate.ok) {
@@ -385,8 +428,8 @@ export function CaptureScreen({
             const embeddingResult = await faceNetService.extractCroppedFaceEmbeddingFromFile(
               photoPath,
               detection.faces[0],
-              detection.imageWidth!,
-              detection.imageHeight!
+              faceImageWidth,
+              faceImageHeight
             );
 
             if (embeddingResult.success && embeddingResult.embedding.length > 0) {
@@ -489,18 +532,25 @@ export function CaptureScreen({
               // Claimed-identity 1:1. Ranking the whole gallery (1:N) near a
               // loose PALM_MATCH bar makes the WRONG student win often,
               // then the identity gate rejects a genuine palm.
-              const selfScore = scoreSelectedPalm(palmResult.embedding, claimed);
+              const cohortGuard = assessPalmCohortGuard(palmResult.embedding, claimed, candidates);
+              const selfScore = cohortGuard
+                ? cohortGuard.selfScore
+                : scoreSelectedPalm(palmResult.embedding, claimed);
               const passed = selfScore >= palmMatch;
               const galleryBest = findBestPalmMatch(
                 palmResult.embedding,
                 candidates,
                 palmMatch
               );
+              const marginGuard = cohortGuard?.nearTie ?? false;
 
               console.log(
                 `PALM 1:1: selected=${student.name} self=${selfScore.toFixed(4)} threshold=${palmMatch} passed=${passed}` +
                   (galleryBest.student
                     ? ` galleryBest=${galleryBest.student.name} galleryConf=${galleryBest.confidence.toFixed(4)}`
+                    : '') +
+                  (cohortGuard
+                    ? ` margin=${cohortGuard.margin.toFixed(4)} cohortZ=${cohortGuard.cohortZ.toFixed(2)}`
                     : '')
               );
 
@@ -527,14 +577,13 @@ export function CaptureScreen({
               }
 
               // P7 margin guard (facenet-rehab.md): near-tie hubness risk.
-              if (
-                galleryBest.student &&
-                galleryBest.student.id !== claimed.lrn &&
-                galleryBest.confidence >= selfScore - 0.03
-              ) {
+              // Always log the evidence; inside the borderline band,
+              // marginGuard also blocks ridge rescue below.
+              if (marginGuard && cohortGuard) {
                 console.warn(
-                  `PALM MARGIN: near-tie galleryBest=${galleryBest.student.name} ` +
-                    `${galleryBest.confidence.toFixed(3)} vs self=${selfScore.toFixed(3)}`
+                  `PALM MARGIN: near-tie other=${cohortGuard.bestOtherScore.toFixed(3)} ` +
+                    `vs self=${selfScore.toFixed(3)} margin=${cohortGuard.margin.toFixed(3)} ` +
+                    `cohortZ=${cohortGuard.cohortZ.toFixed(2)}`
                 );
               }
 
@@ -569,7 +618,7 @@ export function CaptureScreen({
                 );
                 setRidgeViewUri(ridge && ridge.overlayDataUri ? ridge.overlayDataUri : null);
 
-                if (fusion.verdict === 'accept') {
+                if (fusion.verdict === 'accept' && !marginGuard) {
                   palmRetryRef.current = false;
                   deleteRoiFile(palmResult.roiUri);
                   disposePhoto(true);
@@ -583,6 +632,16 @@ export function CaptureScreen({
                     `Matched. You are checked in.`
                   );
                   return;
+                }
+                if (fusion.verdict === 'accept' && marginGuard) {
+                  // Borderline near-tie: ridge agreement is not enough to
+                  // disambiguate two enrolled templates, so no rescue. Falls
+                  // through to the existing one-retry then no_match path.
+                  console.warn(
+                    `PALM MARGIN: near-tie blocks ridge rescue ` +
+                      `(margin=${cohortGuard?.margin.toFixed(3) ?? 'n/a'}, ` +
+                      `cohortZ=${cohortGuard?.cohortZ.toFixed(2) ?? 'n/a'})`
+                  );
                 }
                 if (fusion.verdict === 'reject') {
                   if (!palmRidgeRejectRef.current) {
@@ -736,7 +795,7 @@ export function CaptureScreen({
         <BackButton onPress={onBack} disabled={isCapturing || isProcessing}/>
         <Text style={styles.captureHeaderTitle}>{title}</Text>
         <Pressable
-          onPress={() => setFacing((f) => (f === 'front' ? 'back' : 'front'))}
+          onPress={toggleFacing}
           style={styles.cameraFlip}
           accessibilityLabel={`Switch to ${facing === 'front' ? 'back' : 'front'} camera`}
           accessibilityRole="button"
@@ -769,16 +828,16 @@ export function CaptureScreen({
           <TrackingOverlayContainer live={live}>
             <TrackingOverlay live={live} />
           </TrackingOverlayContainer>
-          {frozenUri && (
+          {frozenUri && frozenSource && (
             <>
               <Image
-                source={{ uri: toFileUri(frozenUri) }}
+                source={frozenSource}
                 style={StyleSheet.absoluteFill}
                 resizeMode="cover"
               />
               <Animated.View
                 pointerEvents="none"
-                style={[StyleSheet.absoluteFill, { backgroundColor: '#FFFFFF', opacity: flashOpacity }]}
+                style={flashOverlayStyle}
               />
             </>
           )}
@@ -789,14 +848,14 @@ export function CaptureScreen({
         <View style={styles.recognitionStatusBox}>
           <Text style={styles.recognitionStatusText}>{recognitionStatus}</Text>
           <View style={styles.lockMeterTrack}>
-            <Reanimated.View style={[styles.lockMeterFill, lockMeterStyle]} />
+            <Reanimated.View style={lockMeterFillStyle} />
           </View>
         </View>
       )}
 
-      {ridgeViewUri && (
+      {ridgeViewUri && ridgeSource && (
         <View style={styles.ridgeViewBox} pointerEvents="none">
-          <Image source={{ uri: ridgeViewUri }} style={styles.ridgeViewImage} />
+          <Image source={ridgeSource} style={styles.ridgeViewImage} />
           <Text style={styles.ridgeViewLabel}>RIDGE VIEW</Text>
         </View>
       )}
@@ -806,8 +865,8 @@ export function CaptureScreen({
           <>
             <Text style={styles.autoHint}>Auto-capture is taking a while. Try manual, or find better light.</Text>
             <Pressable
-              onPress={handleCapture}
-              style={[styles.logButton, { backgroundColor: button }, (isCapturing || isProcessing) ? styles.disabled : null]}
+              onPress={handleManualCapture}
+              style={manualCaptureStyle}
               disabled={isCapturing || isProcessing}
               accessibilityLabel="Capture manually"
               accessibilityRole="button"

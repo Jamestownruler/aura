@@ -1,6 +1,15 @@
 import { Asset } from 'expo-asset';
-import { loadTensorflowModel } from 'react-native-fast-tflite';
+import { loadTensorflowModel, type TfliteModel } from 'react-native-fast-tflite';
 import { loadImage } from 'react-native-nitro-image';
+import {
+  assessPalmQualityFromGray,
+  PALM_QUALITY_FLOOR,
+  qualityRejectReason,
+} from './palmQuality';
+import type { PalmQuality } from './palmQuality';
+
+export { assessPalmQualityFromGray, PALM_QUALITY_FLOOR, qualityRejectReason };
+export type { PalmQuality };
 
 export interface PalmEmbeddingResult {
   embedding: number[];
@@ -26,83 +35,6 @@ const MODEL_ASSET = require('../../../../assets/palmnet-v1_7.tflite');
 /** Set true ONLY after a retrain that included this norm (else train-serve skew). */
 const USE_CONTRAST_NORM = false;
 
-export interface PalmQuality {
-  sharp: number;
-  luma: number;
-  clipHiPct: number;
-  contrast: number;
-}
-
-export const PALM_QUALITY_FLOOR = {
-  sharp: 10.0,
-  lumaMax: 235.0,
-  clipHiMax: 15.0,
-  // Relaxed 8.0 -> 5.0 on 2026-09-07: live front-camera genuine scored
-  // 0.6302 (MATCH) at contrast 9 — relaxed floor stops bouncing real students.
-  // Still blocks truly flat frames; re-tighten only with live-score evidence.
-  contrastMin: 5.0,
-} as const;
-
-export function assessPalmQualityFromGray(
-  gray: Float32Array | number[],
-  width: number,
-  height: number,
-): PalmQuality {
-  const n = width * height;
-  let sum = 0;
-  let sumSq = 0;
-  let clipHi = 0;
-  for (let i = 0; i < n; i++) {
-    const v = (gray as ArrayLike<number>)[i];
-    sum += v;
-    sumSq += v * v;
-    if (v > 245) clipHi++;
-  }
-  const mean = n > 0 ? sum / n : 0;
-  const variance = n > 0 ? Math.max(0, sumSq / n - mean * mean) : 0;
-  // Laplacian variance on a 40x40 downsample as blur proxy (cheap, no native dep).
-  const DW = 40;
-  const DH = 40;
-  const small = new Float32Array(DW * DH);
-  for (let y = 0; y < DH; y++) {
-    for (let x = 0; x < DW; x++) {
-      const sx = Math.min(width - 1, Math.floor(((x + 0.5) / DW) * width));
-      const sy = Math.min(height - 1, Math.floor(((y + 0.5) / DH) * height));
-      small[y * DW + x] = (gray as ArrayLike<number>)[sy * width + sx];
-    }
-  }
-  let lapSum = 0;
-  let lapSumSq = 0;
-  let lapN = 0;
-  for (let y = 1; y < DH - 1; y++) {
-    for (let x = 1; x < DW - 1; x++) {
-      const c = small[y * DW + x];
-      const lap = small[(y - 1) * DW + x] + small[(y + 1) * DW + x]
-        + small[y * DW + x - 1] + small[y * DW + x + 1] - 4 * c;
-      lapSum += lap;
-      lapSumSq += lap * lap;
-      lapN++;
-    }
-  }
-  const lapMean = lapN > 0 ? lapSum / lapN : 0;
-  const sharp = lapN > 0 ? Math.max(0, lapSumSq / lapN - lapMean * lapMean) : 0;
-  return {
-    sharp,
-    luma: mean,
-    clipHiPct: n > 0 ? (clipHi / n) * 100 : 0,
-    contrast: Math.sqrt(variance),
-  };
-}
-
-export function qualityRejectReason(q: PalmQuality): string | null {
-  if (q.sharp < PALM_QUALITY_FLOOR.sharp) return 'blurry — hold steady';
-  if (q.luma > PALM_QUALITY_FLOOR.lumaMax || q.clipHiPct > PALM_QUALITY_FLOOR.clipHiMax) {
-    return 'glare — reduce flash / angle';
-  }
-  if (q.contrast < PALM_QUALITY_FLOOR.contrastMin) return 'flat light — add light, avoid wash';
-  return null;
-}
-
 /**
  * PalmNet inference service. The trained model expects the same input
  * contract as FaceNet (160x160 RGB, (px-127.5)/127.5) but produces
@@ -110,7 +42,7 @@ export function qualityRejectReason(q: PalmQuality): string | null {
  * this class via scripts/train-palmnet.py.
  */
 class PalmNetService {
-  private model: any = null;
+  private model: TfliteModel | null = null;
   private isInitialized = false;
 
   async initialize(): Promise<void> {
@@ -125,7 +57,7 @@ class PalmNetService {
       }
 
       const modelUri = asset.localUri || asset.uri;
-      const modelResult = await loadTensorflowModel({ url: modelUri } as any, []);
+      const modelResult = await loadTensorflowModel({ url: modelUri }, []);
 
       if (!modelResult || typeof modelResult.run !== 'function') {
         throw new Error('Failed to load PalmNet model');
@@ -373,7 +305,14 @@ class PalmNetService {
   }
 
   private async runEmbedding(inputData: Float32Array): Promise<number[]> {
-    const output = await this.model.run([inputData.buffer]);
+    if (!this.model) {
+      throw new Error('PalmNet model not initialized');
+    }
+    const inputBuffer = inputData.buffer;
+    if (!(inputBuffer instanceof ArrayBuffer)) {
+      throw new Error('PalmNet input buffer must be an ArrayBuffer');
+    }
+    const output = await this.model.run([inputBuffer]);
     if (!output || !Array.isArray(output) || output.length === 0) {
       throw new Error('PalmNet inference returned invalid output');
     }

@@ -81,7 +81,7 @@
     "generate-facenet512-embeddings": "node ./scripts/generate-facenet512-embeddings.js",
     "generate-python-embeddings": "py -3.13 scripts/generate-facenet512-embeddings.py --roster ./necessery/roster.csv --images \"./Face-Images\" --output ./assets/betelgeuse-embeddings-python.json",
     "lint": "expo lint",
-    "test": "node tests/roster-import.test.js && node tests/sync-merge.test.js && node --import ./tests/register-ts.mjs tests/qr-factor.test.js && node --import ./tests/register-ts.mjs tests/qr-decode.test.js && node --import ./tests/register-ts.mjs tests/pin-factor.test.js && node --import ./tests/register-ts.mjs tests/sync-transport.test.mjs && node scripts/quality-control.mjs --fast",
+    "test": "node tests/roster-import.test.js && node tests/sync-merge.test.js && node --import ./tests/register-ts.mjs tests/qr-factor.test.js && node --import ./tests/register-ts.mjs tests/qr-decode.test.js && node --import ./tests/register-ts.mjs tests/pin-factor.test.js && node --import ./tests/register-ts.mjs tests/sync-transport.test.mjs && node --import ./tests/register-ts.mjs tests/palm-matcher.test.js && node scripts/quality-control.mjs --fast",
     "postinstall": "node ./scripts/fix-gradle-syntax.js && npx patch-package",
     "build:apk": "node ./scripts/fix-gradle-syntax.js && cd android && .\\gradlew --no-daemon --console plain assembleDebug",
     "build:apk:arm64": "node ./scripts/fix-gradle-syntax.js && cd android && .\\gradlew --no-daemon --console plain assembleDebug -PreactNativeArchitectures=arm64-v8a",

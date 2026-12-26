@@ -108,7 +108,7 @@ class PalmRecognitionModule(reactContext: ReactApplicationContext) : ReactContex
 
     /**
      * Detects the hand and returns a rotation/scale-normalized 160x160
-     * palm-print ROI as base64 JPEG, ready for PalmNet embedding.
+     * palm-print ROI as a lossless base64 PNG, ready for PalmNet embedding.
      *
      * Alignment mirrors scripts/train-palm-net.py / generate-palm-landmark-templates.py:
      * center = midpoint(wrist, middleMCP); side = 2.4 * dist(indexMCP, pinkyMCP);
@@ -130,13 +130,6 @@ class PalmRecognitionModule(reactContext: ReactApplicationContext) : ReactContex
                 promise.reject("IMAGE_DECODE_ERROR", "Failed to decode image from base64")
                 return
             }
-
-            // DEBUG: dump the exact frame the landmarker sees + its verdict
-            try {
-                val dbg = java.io.File(reactApplicationContext.cacheDir, "palm_debug_input.jpg")
-                bitmap.compress(Bitmap.CompressFormat.JPEG, 95, java.io.FileOutputStream(dbg))
-                Log.i("PalmRecognitionModule", "DBG input ${bitmap.width}x${bitmap.height} -> ${dbg.absolutePath}")
-            } catch (e: Exception) { Log.w("PalmRecognitionModule", "debug dump failed: ${e.message}") }
 
             val mpImage = BitmapImageBuilder(bitmap).build()
             val result = handLandmarker!!.detect(mpImage)
@@ -198,7 +191,9 @@ class PalmRecognitionModule(reactContext: ReactApplicationContext) : ReactContex
             canvas.drawBitmap(bitmap, matrix, paint)
 
             val out = ByteArrayOutputStream()
-            roi.compress(Bitmap.CompressFormat.JPEG, 92, out)
+            // Lossless PNG (was JPEG 92): no ringing / 4:2:0 chroma loss on
+            // the 160x160 ROI before PalmNet and ridge CompCode extraction.
+            roi.compress(Bitmap.CompressFormat.PNG, 100, out)
             val response = Arguments.createMap()
             response.putString("roiBase64", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
             response.putInt("roiSize", ROI_SIZE)

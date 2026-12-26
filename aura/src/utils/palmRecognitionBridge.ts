@@ -82,7 +82,7 @@ export const analyzePalmImage = async (imageUri: string): Promise<PalmBridgeResu
     if (__DEV__) {
       try {
         await FileSystem.writeAsStringAsync(
-          `${FileSystem.cacheDirectory}palm_debug_last.jpg`,
+          `${FileSystem.cacheDirectory}palm_debug_last.png`,
           roiResult.roiBase64,
           { encoding: FileSystem.EncodingType.Base64 }
         );
@@ -92,7 +92,7 @@ export const analyzePalmImage = async (imageUri: string): Promise<PalmBridgeResu
     }
 
     // Persist the ROI so the TFLite service can read it as a file, then clean up.
-    const roiUri = `${FileSystem.cacheDirectory}palmnet_roi_${Date.now()}.jpg`;
+    const roiUri = `${FileSystem.cacheDirectory}palmnet_roi_${Date.now()}.png`;
     await FileSystem.writeAsStringAsync(roiUri, roiResult.roiBase64, {
       encoding: FileSystem.EncodingType.Base64,
     });
