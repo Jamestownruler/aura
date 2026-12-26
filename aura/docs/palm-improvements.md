@@ -79,3 +79,32 @@ Actionable improvements to the palm pipeline using only existing models, templat
 3. Stability window & palm flatness gate (`PalmFrameDetector.kt` / `PalmRecognitionModule.kt`)
 4. Burst-select best frame (`CaptureScreen.tsx` / `useLiveTracking.ts`)
 5. TTA / margin / ridge-fusion tuning against existing eval data
+
+---
+
+## 4. Researched Models, Losses & Papers (Established Upgrades)
+
+Literature-backed architectures and matching techniques for unconstrained contactless palmprint recognition, filtered for compatibility with AuRA's on-device **TFLite + `160×160` ROI + classroom lighting** constraints.
+
+### 4.1 Competition-Based Deep Architectures (Closest Match to PalmNet + `palmRidge`)
+Instead of choosing between a generic CNN and handcrafted Gabor/CompCode descriptors, modern palmprint papers embed **learnable Gabor filters and competition layers directly inside lightweight CNNs**:
+
+| Model | Paper / Reference | Key Idea | Why It Fits AuRA |
+| :--- | :--- | :--- | :--- |
+| **PalmNet** | Genovese et al., *"PalmNet: Gabor-PCA Convolutional Networks for Touchless Palmprint Recognition,"* IEEE TIFS, 2019 | Gabor-PCA convolutional features tailored for touchless palms | Foundational baseline closest to our current model family |
+| **CompNet** | Liang et al., *"CompNet: Competitive Neural Network for Palmprint Recognition Using Learnable Gabor Kernels,"* IEEE SPL, 2021 | Replaces fixed Gabor banks with **learnable Gabor kernels + competitive coding** inside a compact CNN | Directly unifies PalmNet + `palmRidge` into one compact network; validated on unconstrained smartphone datasets (SMPD) |
+| **CCNet** | Yang et al., *"Comprehensive Competition Mechanism in Palmprint Recognition"* | Extends winner-take-all channel competition with **spatial + channel competition** across multi-order texture features | Captures finer crease/wrinkle geometry end-to-end than pixel-wise CompCode |
+| **$\text{CO}_3\text{Net}$** | Yang, Xia et al., *"CO3Net: Coordinate-Aware Contrastive Competitive Neural Network for Palmprint Recognition,"* IEEE TIM, 2023 | Adds **Coordinate Attention** to suppress background noise + **contrastive loss** for tight intra-class clusters | Strong candidate if replacing PalmNet: designed specifically for open-set separation under mobile capture noise |
+
+### 4.2 Discriminative Metric-Learning Losses & Distillation
+- **ArcFace / CosFace (Large Margin Cosine Loss):** Zhong & Zhu, *"Centralized large margin cosine loss for open-set deep palmprint recognition,"* IEEE TCSVT, 2020. Enforces additive angular/cosine margin penalties on hyperspherical embeddings so unseen palms stay separated even under casual smartphone lighting.
+- **Teacher–Student Distillation to MobileNetV3 (INT8 TFLite):** Train a stronger teacher backbone (e.g., ResNet-18 or ConvNeXt) with contrastive/angular-margin loss, then distill into a compact **MobileNetV3** student quantized to **INT8 TFLite** (~10–14 MB, <100 ms end-to-end on mid-range mobile devices). Lightweight channel-attention blocks (SE / ECA) help preserve fine principal lines and wrinkles after quantization.
+
+### 4.3 Preprocessing & Score-Calibration Back-Ends (No Retrain Required)
+- **Illumination Normalization (CLAHE / Retinex / Homomorphic Filtering):** Applying **CLAHE** (Contrast Limited Adaptive Histogram Equalization) or Multi-Scale Retinex (MSR) to the `160×160` ROI before feature extraction boosts local contrast along principal lines and wrinkles under harsh shadows or classroom wash lighting.
+- **S-norm / AS-norm (Adaptive Symmetric Score Normalization):** Borrowed from speaker verification and adapted to biometric matching back-ends. Normalizes raw cosine similarity `s(i, j)` symmetrically using both probe-side and gallery-side impostor cohort statistics; **AS-norm** selects only the top-ranked (most confusing) impostor scores, directly suppressing **hub templates** in high-dimensional embedding spaces.
+- **Hubness Mitigation (Mutual Proximity / Cohort Margin):** In high-dimensional embedding spaces, certain templates become "hubs" that score high against many impostors. Combining cosine similarity with mutual proximity or AS-norm reduces false accepts without needing new enrollment photos.
+
+### 4.4 Practical Next Research Experiments
+1. **Zero-retrain test:** Evaluate **CLAHE** on the `160×160` ROI + **AS-norm** (top-k impostor cohort) on the existing classroom eval set alongside `palmMatcher.ts` ridge fusion.
+2. **Next model candidate:** Benchmark a compact **CompNet** or **$\text{CO}_3\text{Net}$** trained with **ArcFace / CosFace** (or a **MobileNetV3** student distilled from a ResNet-18 teacher) exported to **INT8 TFLite**, preserving the existing `160×160` ROI input contract.
